@@ -58,13 +58,29 @@ for the main branch, taking note of when the last check was run, **or** run manu
 
 Docker compose is used to provide redis, elasticsearch and mysql services as required for dev and CI
 (use SERVICES to specify which services to start if you don't want them all).
-You can customise the docker compose setup by copying `docker-compose.override.yml-example`
-to `docker-compose.override.yml`.
+You can customise the docker compose setup by copying `compose.override.yaml-example`
+to `compose.override.yaml`. If a port is already in use, or you run more than one worktree at once, see
+[Port clashes](AGENTS.md#port-clashes) in AGENTS.md for the variables that move each one.
 
 vagrant is used to provide a local staging environment to test ansible provisioning and capistrano app deployment.
 
 If you don't want to set up ruby on your local host and/or have a different enough docker / mysql / redis version
 then `cd /vagrant` within a `vagrant ssh` session to work on the files mapped in from the project root.
+
+### If the app won't start
+
+Startup fails loudly on purpose, so a broken setup gets noticed instead of hiding behind a container that looks fine.
+If setup fails, or takes longer than `START_LIMIT` (5 minutes here, set in `.devcontainer/compose.yaml`), the `web`
+container stops, `make up` reports the failure, and the dev container shows an error instead of opening.
+
+To fix it:
+
+1. `make status` shows which container stopped, and `make logs SERVICE=web` shows why.
+2. `make shell` opens a shell in a fresh `web` container even when it has stopped, so you can rerun the setup by hand
+   and fix the problem.
+3. `make up`, or reopen the dev container, to start again.
+
+On a slow machine, a longer limit can go in `.env`, for example `START_LIMIT=20m`.
 
 ## Installing Docker
 
@@ -85,16 +101,16 @@ containers as linux/amd64 under Rosetta.
 
 1. Install [Docker Desktop](https://docs.docker.com/desktop/) and switch on
    "Use Rosetta for x86/amd64 emulation on Apple Silicon" in its settings.
-2. Do the initial configuration below (`config/database.yml`, `.env`).
+2. Optionally, adjust the initial configuration below. The containers create it if it's missing.
 3. Open the repository in the devcontainer, either with "Reopen in Container"
    in an editor that supports devcontainers, or from a terminal with the
    [devcontainer CLI](https://github.com/devcontainers/cli):
 
-       make devcontainer-up
-       make devcontainer-shell
+       devcontainer up --workspace-folder .
+       make shell
 
 This starts the `web`, `worker` and `faye` containers plus MySQL, Redis and
-Elasticsearch with persistent volumes (the same stack as `make docker-up`),
+Elasticsearch with persistent volumes (the same stack as `make up`),
 with the Rails server on http://localhost:3000.
 
 Your local SSH agent is forwarded into the container, so Capistrano
@@ -130,9 +146,10 @@ to run Elasticsearch and the other services.
 
     make services-up
 
-To stop the services use
-
-    make services-down
+`make up` runs the full Docker environment, `make status` shows what's running and on which ports, `make down`
+stops it and keeps the data, `make clean` also forces a rebuild, and `make clobber` removes the data too and prunes
+unused Docker images and build cache machine-wide. That prune also removes the scraper images and, when unused, the
+`morph` network; `make dev-scraper-images` and `make dev-scraper-network` recreate them.
 
 To get a bash shell in the running web container if you are using the full docker environment:
 
@@ -143,6 +160,9 @@ To run commands in a temporary container rather than the currently running conta
     docker compose run web --rm -it bash -i
 
 ## Initial configuration of morph development environment
+
+`bin/setup` (which the `web` container runs as it starts) copies `config/database.yml` and `.env` from their examples
+if they're missing. Run it, or copy them yourself, before running Rails on the host:
 
     cp config/database.yml.example config/database.yml
     cp env-example .env

@@ -116,8 +116,8 @@ Phase 5, but final verification needs the new Docker host.
 - Deployment: Capistrano + rvm (`config/deploy.rb` pins
   `rvm_ruby_version 2.7.6`), system foreman 0.63 (gem pinned to match),
   nginx + Passenger, Faye for live updates, Sidekiq for background jobs.
-- Local development: `docker-compose.yml` (MySQL 5.7.33, Redis 3.2,
-  Elasticsearch 7.17.7 in `docker_images/services.yaml`), forced
+- Local development: `.devcontainer/compose.yaml` (MySQL 5.7.33, Redis 3.2,
+  Elasticsearch 7.17.7 in `.devcontainer/services.yaml`), forced
   `linux/amd64` because Sorbet has no Linux ARM64 build.
 
 Gems pinned by out-of-date infrastructure or Rails, to be unpinned at the
@@ -416,7 +416,7 @@ infrastructure [#266](https://github.com/openaustralia/infrastructure/issues/266
    schema.rb is identical between production and development ever after
    ([ADR 0003](../docs/adr/0003-mysql-8-and-utf8mb4-once-during-the-move.md)).
 2. Verify against MySQL 8.0 in CI/dev first: bump
-   `docker_images/services.yaml` (mysql 8.0, redis 7.x) so the local stack
+   `.devcontainer/services.yaml` (mysql 8.0, redis 7.x) so the local stack
    matches the new server; run the suite; fix any 8.0 issues (sql_mode,
    `GROUP BY`, reserved words e.g. `groups`, auth plugin for `mysql2`).
 3. **Cutover runbook** (rehearse fully on the rehearsal server):

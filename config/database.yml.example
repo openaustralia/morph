@@ -5,6 +5,7 @@ development: &development
   username: <%= ENV.fetch("MYSQL_USER", "scraping").inspect %>
   password: <%= ENV.fetch("MYSQL_ROOT_PASSWORD", "").inspect %>
   host: <%= ENV.fetch("MYSQL_HOST", "localhost").inspect %>
+  port: <%= ENV.fetch("DB_PORT", 3306) %>
   pool: 5
   database: scraping_development
 

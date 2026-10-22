@@ -1,10 +1,9 @@
 .PHONY: all clean help lint \
         production-check production-deploy production-provision \
-        roles services-down services-up \
+        roles services-up up down status logs shell \
 	staging-deploy staging-provision \
         share-web test vagrant-plugins venv \
-	all-tests quick-tests \
-	devcontainer-up devcontainer-shell docker-up \
+	all-tests quick-tests clobber \
 	dev-scraper-images dev-scraper-network ssh-known-hosts
 VENV := .venv/bin
 SHELL := /bin/bash
@@ -110,15 +109,6 @@ ssh-known-hosts:
 	@[ -d "$${HOME}/.ssh" ] || mkdir -m 700 "$${HOME}/.ssh"
 	@touch "$${HOME}/.ssh/known_hosts"
 
-docker-up: ssh-known-hosts ## Full Docker environment including ruby containers (persistent data)
-	docker compose -f docker-compose.yml -f docker_images/persistent_services.yaml up
-
-devcontainer-up: ## Build and start the containerised dev environment via the devcontainer CLI
-	devcontainer up --workspace-folder .
-
-devcontainer-shell: ## Open a shell in the running devcontainer (SSH agent forwarded)
-	devcontainer exec --workspace-folder . bash
-
 # On Apple silicon (containerd image store) the buildstep tags that are
 # manifest lists must be pulled by their amd64 manifest digest, or the
 # legacy builder used for scraper compiles fails with "no match for
@@ -145,21 +135,29 @@ dev-scraper-network: ## Create the "morph" scraper network with an auto-allocate
 			-o com.docker.network.bridge.enable_icc=false \
 			morph
 
-# Run up services required for CI (no persistence)
+# CI runs just the backing services, without the Ruby containers.
 ci-services-up:
-	COMPOSE_PROJECT_NAME=morph-services docker compose -f docker_images/services.yaml up --build -d redis elasticsearch
+	COMPOSE_PROJECT_NAME=morph-ci docker compose -f .devcontainer/services.yaml up --build --wait -d redis elasticsearch
 
-services-up: ## Run up services with persistent data (use SERVICES="redis elasticsearch" to exclude mysql)
-	COMPOSE_PROJECT_NAME=morph-services docker compose -f docker_images/services.yaml -f docker_images/persistent_services.yaml up --build -d $${SERVICES}
+# compose.yaml's default SSH agent socket is Docker Desktop's, which native Linux lacks, so pass the live one there
+# unless SSH_AGENT_SOCK is already set in the shell or .env. Not saved to .env, as the path can change between logins.
+LINUX_SSH_AGENT := if [ "$$(uname)" = Linux ] && [ -z "$$SSH_AGENT_SOCK" ] && ! grep -qs '^SSH_AGENT_SOCK=' .env; \
+	then export SSH_AGENT_SOCK="$$SSH_AUTH_SOCK"; fi;
 
-services-down: ## Close down services required for CI / development
-	COMPOSE_PROJECT_NAME=morph-services docker compose -f docker_images/services.yaml down --remove-orphans
-
-services-logs: ## View logs for services (use SERVICES=elasticsearch for specific service)
-	COMPOSE_PROJECT_NAME=morph-services docker compose -f docker_images/services.yaml logs $${SERVICES}
-
-services-status: ## Check status of services
-	COMPOSE_PROJECT_NAME=morph-services docker compose -f docker_images/services.yaml ps
+# The stack is defined in .devcontainer/compose.yaml (see "Docker development environment" in AGENTS.md).
+# --wait returns once every service passes its healthcheck, so the next command can use them straight away.
+up: ssh-known-hosts ## Start everything, including the app on port 3000, once it's ready
+	$(LINUX_SSH_AGENT) docker compose up --build --wait -d
+services-up: ## Start MySQL, Redis and Elasticsearch only (SERVICES="redis elasticsearch" to skip MySQL)
+	docker compose up --build --wait -d $${SERVICES:-mysql redis elasticsearch}
+down: ## Stop and remove the containers, keeping the data
+	docker compose down --remove-orphans
+status: ## Show each container's health and the host ports it's published on
+	@docker compose ps -a --format 'table {{.Service}}\t{{.Status}}\t{{.Ports}}'
+logs: ## Follow the logs of every container (or SERVICE=web for one)
+	docker compose logs -f $(SERVICE)
+shell: ## Open a shell in the web container, or in a fresh one if it has stopped (e.g. after a failed start)
+	@if [ -n "$$(docker compose ps -q --status running web)" ]; then docker compose exec web bash -i; else $(LINUX_SSH_AGENT) docker compose run --rm web bash -i; fi
 
 rspec: ## Run all rspec tests (Optionally add DONT_RUN_DOCKER_TESTS=1 or DONT_RUN_GITHUB_TESTS=1)
 	RAILS_ENV=test bundle exec rspec
@@ -182,15 +180,24 @@ lint: ## Lint code
 	bundle exec rubocop
 	bundle exec haml-lint
 
-clean: ## Clean out venv, installed roles and rails tmp/cache
+# Everything this checkout built, so the next `make up` rebuilds from scratch. The data is kept.
+# VS Code's dev container builds its own images on top of compose's. Only this project's containers say which
+# they are, so they're noted before `down` removes them.
+clean: ## Remove containers, built images (VS Code's too), gems, venv, installed roles, logs and rails tmp/cache, keeping the data
+	p=$$(docker compose config | sed -n 's/^name: //p'); \
+	vsc=$$(docker ps -a --filter "label=com.docker.compose.project=$$p" --format '{{.Image}}' | grep '^vsc-' | sort -u); \
+	docker compose down --remove-orphans --rmi local && \
+	docker volume rm --force "$${p}_gem_cache" && \
+	{ [ -z "$$vsc" ] || docker rmi --force $$vsc; }
 	[ -f provisioning/requirements.yml ] && $(VENV)/ansible-galaxy remove -r provisioning/requirements.yml -p provisioning/roles || true
 	rm -rf .venv provisioning/.roles-installed tmp/cache
-
-clobber: clean ## Remove everything including logs
 	rm -f log/*.log
-
-docker-clean: services-down ## Remove all Docker resources INCLUDING databases in volumes
-	docker system prune -af --volumes
+# Reaches past this checkout, for after switching branches or changing dependencies. Other projects lose only
+# download and build time, as volumes (where their databases live) are never pruned.
+clobber: clean ## Also remove the data, then all stopped containers, unused images and build cache machine-wide
+	docker compose down --volumes
+	@echo "Pruning stopped containers, unused images and build cache from ALL projects (volumes are kept)"
+	docker system prune --all --force
 
 share-web: ## Share web server on port 3000 to the internet (use PORT=N to use an alternative port)
 	ngrok http $${PORT:-3000}

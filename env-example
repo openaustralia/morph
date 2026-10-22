@@ -48,8 +48,8 @@ DISCOURSE_URL=http://discuss.dev.morph.io
 MITMPROXY_SECRET=xxxxxxxxxxxxxxxxxxxxxxxxxxx
 MORPH_URL=http://localhost:3000
 
-# See https://hub.docker.com/_/mysql
-MYSQL_ROOT_PASSWORD=password
+# See https://hub.docker.com/_/mysql. Matches the Docker stack's default, so the database keeps working once you add a .env
+MYSQL_ROOT_PASSWORD=testrootpass
 
 # In development you can run elasticsearch on docker very easily which means
 # you don't have to install it. Use
@@ -93,6 +93,8 @@ DOCKER_GID=999
 # Error reporting to Sentry (leave commented out to disable)
 #SENTRY_DSN=https://xxxxxxxx@xxxxxxxx.ingest.sentry.io/xxxxxxxx
 
-# Set if your login User and Group Id's differ so files are created with the correct permissions
-UID=1001
-GID=1001
+# On Linux, uncomment and set if your login user and group ids (`id -u`, `id -g`) aren't 1000, so the Docker containers
+# create files with the correct ownership. Leave them unset on macOS: Docker Desktop maps file ownership on bind mounts
+# itself, and macOS's gid 20 clashes with an existing group in the image.
+#UID=1001
+#GID=1001
