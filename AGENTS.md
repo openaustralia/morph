@@ -94,12 +94,10 @@ not build output. Do not clean it out to fix a problem.
 
 ## Setting up
 
-Copy the three example files before anything else, because none of them are in
-git and Rails will not boot without the first one:
+`bin/setup` copies `config/database.yml` and `.env` from their examples when they're missing, and both `make setup`
+and the `web` container run it. Rails will not boot without them. Only Vagrant provisioning needs a manual copy:
 
 ```sh
-cp config/database.yml.example config/database.yml
-cp env-example .env
 cp env-staging-example .env.vagrant   # only if provisioning vagrant
 ```
 
@@ -135,7 +133,7 @@ themselves, so a host value in `.env` doesn't leak in through dotenv. CI starts 
 | Variable             | Default | Publishes                                                                          |
 |----------------------|---------|------------------------------------------------------------------------------------|
 | `WEB_PORT`           | 3000    | the `web` container                                                                |
-| `DB_PORT`            | 3306    | MySQL. `config/database.yml.example` reads it too; on the host also set `MYSQL_HOST=127.0.0.1`, as `localhost` means the socket |
+| `DB_PORT`            | 3306    | MySQL. `config/database.yml.example` reads it too                                  |
 | `REDIS_PORT`         | 6379    | Redis. Set `REDIS_URL` to match when running on the host                           |
 | `ELASTICSEARCH_PORT` | 9200    | Elasticsearch. Set `ELASTICSEARCH_URL` to match when running on the host           |
 
@@ -147,14 +145,18 @@ run `set -a; . ./.env; set +a`. Services you rarely need from the host get a ran
 To see what holds a port, use `ss -ltnp | grep 3306` (Linux) or `lsof -iTCP:3306 -sTCP:LISTEN` (macOS); a database
 server installed on the host is the usual culprit.
 
-Then install the gems, create the schema, and start the app:
+Then install Ruby and the gems, create the schema, and start the app:
 
 ```sh
-bundle install
-bundle exec dotenv rake db:setup
+make setup                              # starts the services, then Ruby (mise or rbenv), gems, config and database
 bundle exec dotenv foreman start        # http://127.0.0.1:3000
 bundle exec rake app:promote_to_admin   # gives your account access to /admin
 ```
+
+`make setup` installs the Ruby in `.ruby-version` with mise (preferred, which reads it through `mise.toml`) or rbenv,
+then runs `bin/setup --skip-server`. It's safe to rerun. Without `--skip-server`, `bin/setup` ends by running
+`foreman start`. The `web` container runs `bin/setup --skip-server --keep-logs` as it starts, so `bin/setup` mustn't
+depend on mise or rbenv; `--keep-logs` keeps `log/` and `tmp/cache` across restarts.
 
 The `dotenv` prefix is load bearing, because without it the process does not see
 `.env`. `foreman` starts the `web`, `worker` and `faye` processes in `Procfile`

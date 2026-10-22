@@ -50,6 +50,8 @@ MORPH_URL=http://localhost:3000
 
 # See https://hub.docker.com/_/mysql. Matches the Docker stack's default, so the database keeps working once you add a .env
 MYSQL_ROOT_PASSWORD=testrootpass
+# For Rails on the host, reach the MySQL container over TCP ("localhost" means the socket). The containers set their own.
+MYSQL_HOST=127.0.0.1
 
 # In development you can run elasticsearch on docker very easily which means
 # you don't have to install it. Use

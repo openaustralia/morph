@@ -1,6 +1,6 @@
 .PHONY: all clean help lint \
         production-check production-deploy production-provision \
-        roles services-up up down status logs shell \
+        roles setup services-up up down status logs shell \
 	staging-deploy staging-provision \
         share-web test vagrant-plugins venv \
 	all-tests quick-tests clobber \
@@ -143,6 +143,13 @@ ci-services-up:
 # unless SSH_AGENT_SOCK is already set in the shell or .env. Not saved to .env, as the path can change between logins.
 LINUX_SSH_AGENT := if [ "$$(uname)" = Linux ] && [ -z "$$SSH_AGENT_SOCK" ] && ! grep -qs '^SSH_AGENT_SOCK=' .env; \
 	then export SSH_AGENT_SOCK="$$SSH_AUTH_SOCK"; fi;
+
+# For running Rails on the host. mise is preferred, rbenv works too; both read .ruby-version (mise via mise.toml).
+# bin/setup can't install Ruby itself, as it needs Ruby to run.
+setup: services-up ## Install Ruby (with mise or rbenv), gems and config, and prepare the database, to run Rails on the host
+	@if command -v mise >/dev/null; then mise trust && mise install && mise exec -- bin/setup --skip-server; \
+	elif command -v rbenv >/dev/null; then rbenv install --skip-existing && rbenv exec ruby bin/setup --skip-server; \
+	else echo "Install mise (https://mise.jdx.dev) or rbenv first" >&2; exit 1; fi
 
 # The stack is defined in .devcontainer/compose.yaml (see "Docker development environment" in AGENTS.md).
 # --wait returns once every service passes its healthcheck, so the next command can use them straight away.

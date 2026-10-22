@@ -175,9 +175,10 @@ Edit
 * `.env.staging` with staging environment settings that differ from `.env`
 * `.env.vagrant` with settings for provisioning vagrant that differ from `.env`
 
-Install gem requirements by running the following in the web container:
+The `web` container installs the gems and prepares the database as it starts. To run Rails on the host instead, run
+the following, which installs Ruby with mise (preferred) or rbenv, then the gems, and prepares the database:
 
-    bundle install
+    make setup
 
 To install them on an Ubuntu or Debian host instead, run `bin/setup`. If
 `bundle install` fails, it lists the build packages that look to be missing,
@@ -271,9 +272,9 @@ You may have to add write perms to this file first using
 `chmod +w /var/www/shared/config/morph-github-app.private-key.pem`,
 if the staging server is a clone of production as otherwise you won't be able to update it.
 
-Now setup the databases:
+Now set up the databases, unless the `web` container or `make setup` already has:
 
-    bundle exec dotenv rake db:setup
+    make setup
 
 Now you can start the server
 
