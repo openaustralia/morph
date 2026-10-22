@@ -133,7 +133,7 @@ themselves, so a host value in `.env` doesn't leak in through dotenv. CI starts 
 | Variable             | Default | Publishes                                                                          |
 |----------------------|---------|------------------------------------------------------------------------------------|
 | `WEB_PORT`           | 3000    | the `web` container                                                                |
-| `DB_PORT`            | 3306    | MySQL. `config/database.yml.example` reads it too                                  |
+| `DB_PORT`            | 3306    | MySQL. Read via `config/database.yml.example`, so recopy an older `database.yml`   |
 | `REDIS_PORT`         | 6379    | Redis. Set `REDIS_URL` to match when running on the host                           |
 | `ELASTICSEARCH_PORT` | 9200    | Elasticsearch. Set `ELASTICSEARCH_URL` to match when running on the host           |
 

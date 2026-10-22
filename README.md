@@ -82,6 +82,22 @@ To fix it:
 
 On a slow machine, a longer limit can go in `.env`, for example `START_LIMIT=20m`.
 
+### Data from the old setup
+
+The old `make services-up` kept its data in volumes named `morph-services_*`, which the new stack doesn't use, so
+your development database starts empty. To copy the old data across:
+
+    make down
+    p=$(docker compose config | sed -n 's/^name: //p')
+    for d in mysql redis elasticsearch; do
+      docker volume rm "${p}_${d}_data"
+      docker run --rm -v "morph-services_${d}_data:/from:ro" -v "${p}_${d}_data:/to" alpine cp -a /from/. /to/
+    done
+    make up
+
+Once it's working, `docker volume rm morph-services_mysql_data morph-services_redis_data morph-services_elasticsearch_data`
+removes the old copies, which `make clobber` doesn't touch.
+
 ## Installing Docker
 
 Install either a supported version of [Docker Engine](https://docs.docker.com/engine/install/)

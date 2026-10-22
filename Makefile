@@ -102,7 +102,7 @@ production-deploy: ## Deploy app to production
 	bundle exec cap production deploy
 
 # The ruby containers bind-mount this file, and compose is told not to invent a
-# missing source (see docker-compose.yml), so a host that has never used ssh
+# missing source (see .devcontainer/compose.yaml), so a host that has never used ssh
 # needs it created before anything starts. The devcontainer does this for itself
 # through initializeCommand.
 ssh-known-hosts:
@@ -139,10 +139,12 @@ dev-scraper-network: ## Create the "morph" scraper network with an auto-allocate
 ci-services-up:
 	COMPOSE_PROJECT_NAME=morph-ci docker compose -f .devcontainer/services.yaml up --build --wait -d redis elasticsearch
 
-# compose.yaml's default SSH agent socket is Docker Desktop's, which native Linux lacks, so pass the live one there
-# unless SSH_AGENT_SOCK is already set in the shell or .env. Not saved to .env, as the path can change between logins.
-LINUX_SSH_AGENT := if [ "$$(uname)" = Linux ] && [ -z "$$SSH_AGENT_SOCK" ] && ! grep -qs '^SSH_AGENT_SOCK=' .env; \
-	then export SSH_AGENT_SOCK="$$SSH_AUTH_SOCK"; fi;
+# compose.yaml's default SSH agent socket is Docker Desktop's (Linux too), which native Linux Docker lacks, so pass
+# the live one there unless SSH_AGENT_SOCK is already set in the shell or .env. With no agent, /dev/null lets the
+# containers start; only deploys need the agent. Not saved to .env, as the path can change between logins.
+LINUX_SSH_AGENT := if [ "$$(uname)" = Linux ] && [ -z "$$SSH_AGENT_SOCK" ] && ! grep -qs '^SSH_AGENT_SOCK=' .env \
+	&& [ "$$(docker info --format '{{.OperatingSystem}}' 2>/dev/null)" != "Docker Desktop" ]; \
+	then export SSH_AGENT_SOCK="$${SSH_AUTH_SOCK:-/dev/null}"; fi;
 
 # For running Rails on the host. mise is preferred, rbenv works too; both read .ruby-version (mise via mise.toml).
 # bin/setup can't install Ruby itself, as it needs Ruby to run.
@@ -191,11 +193,12 @@ lint: ## Lint code
 # VS Code's dev container builds its own images on top of compose's. Only this project's containers say which
 # they are, so they're noted before `down` removes them.
 clean: ## Remove containers, built images (VS Code's too), gems, venv, installed roles, logs and rails tmp/cache, keeping the data
+	@if ! docker info >/dev/null 2>&1; then echo "Docker isn't running, so its containers and images are left alone"; else \
 	p=$$(docker compose config | sed -n 's/^name: //p'); \
 	vsc=$$(docker ps -a --filter "label=com.docker.compose.project=$$p" --format '{{.Image}}' | grep '^vsc-' | sort -u); \
 	docker compose down --remove-orphans --rmi local && \
 	docker volume rm --force "$${p}_gem_cache" && \
-	{ [ -z "$$vsc" ] || docker rmi --force $$vsc; }
+	{ [ -z "$$vsc" ] || docker rmi --force $$vsc; }; fi
 	[ -f provisioning/requirements.yml ] && $(VENV)/ansible-galaxy remove -r provisioning/requirements.yml -p provisioning/roles || true
 	rm -rf .venv provisioning/.roles-installed tmp/cache
 	rm -f log/*.log
@@ -205,6 +208,7 @@ clobber: clean ## Also remove the data, then all stopped containers, unused imag
 	docker compose down --volumes
 	@echo "Pruning stopped containers, unused images and build cache from ALL projects (volumes are kept)"
 	docker system prune --all --force
+	@echo "Run make dev-scraper-images dev-scraper-network again before running scrapers or the docker specs"
 
 share-web: ## Share web server on port 3000 to the internet (use PORT=N to use an alternative port)
 	ngrok http $${PORT:-3000}
