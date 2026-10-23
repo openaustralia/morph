@@ -153,10 +153,11 @@ bundle exec dotenv foreman start        # http://127.0.0.1:3000
 bundle exec rake app:promote_to_admin   # gives your account access to /admin
 ```
 
-`make setup` installs the Ruby in `.ruby-version` with mise (preferred, which reads it through `mise.toml`) or rbenv,
-then runs `bin/setup --skip-server`. It's safe to rerun. Without `--skip-server`, `bin/setup` ends by running
-`foreman start`. The `web` container runs `bin/setup --skip-server --keep-logs` as it starts, so `bin/setup` mustn't
-depend on mise or rbenv; `--keep-logs` keeps `log/` and `tmp/cache` across restarts.
+`make setup` uses `bin/setup-ruby` to install the Ruby in `.ruby-version` with mise (preferred, which reads it through
+`mise.toml`) or rbenv, then runs `bin/setup --skip-server`. Ruby 3.0 doesn't build with GCC 15 or later, so
+`bin/setup-ruby` retries with an older `gcc-N` if one is installed. It's safe to rerun. Without `--skip-server`,
+`bin/setup` ends by running `foreman start`. The `web` container runs `bin/setup --skip-server --keep-logs` as it
+starts, so `bin/setup` mustn't depend on mise or rbenv; `--keep-logs` keeps `log/` and `tmp/cache` across restarts.
 
 The `dotenv` prefix is load bearing, because without it the process does not see
 `.env`. `foreman` starts the `web`, `worker` and `faye` processes in `Procfile`
