@@ -44,7 +44,7 @@ Read the [provisioning README](provisioning/README.md) for further details.
 
 ## To run style and coding checks
 
-    bundle exec rubocop
+    make lint     # RuboCop and haml-lint, as CI runs them
 
 ## To check for security updates
 
@@ -306,7 +306,8 @@ access this, run the following to give your account admin rights:
 
 ## Testing
 
-See [TESTING.md](TESTING.md) for automated and manual testing instructions.
+`make test` runs the specs CI runs, in the web container. See [TESTING.md](TESTING.md) for automated and manual
+testing instructions.
 
 ### Guard Livereload
 

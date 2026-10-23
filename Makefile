@@ -3,7 +3,7 @@
         roles setup services-up up down status logs shell \
 	staging-deploy staging-provision \
         share-web test vagrant-plugins venv \
-	all-tests quick-tests clobber \
+	all-tests console clobber \
 	dev-scraper-images dev-scraper-network ssh-known-hosts
 VENV := .venv/bin
 SHELL := /bin/bash
@@ -139,12 +139,17 @@ dev-scraper-network: ## Create the "morph" scraper network with an auto-allocate
 ci-services-up:
 	COMPOSE_PROJECT_NAME=morph-ci docker compose -f .devcontainer/services.yaml up --build --wait -d redis elasticsearch
 
-# compose.yaml's default SSH agent socket is Docker Desktop's (Linux too), which native Linux Docker lacks, so pass
-# the live one there unless SSH_AGENT_SOCK is already set in the shell or .env. With no agent, /dev/null lets the
-# containers start; only deploys need the agent. Not saved to .env, as the path can change between logins.
-LINUX_SSH_AGENT := if [ "$$(uname)" = Linux ] && [ -z "$$SSH_AGENT_SOCK" ] && ! grep -qs '^SSH_AGENT_SOCK=' .env \
-	&& [ "$$(docker info --format '{{.OperatingSystem}}' 2>/dev/null)" != "Docker Desktop" ]; \
-	then export SSH_AGENT_SOCK="$${SSH_AUTH_SOCK:-/dev/null}"; fi;
+# Native Linux Docker (not Docker Desktop, Linux included, which handles both itself) needs two things passed from
+# the host, unless they're already set in the shell or .env. Neither is saved to .env, as both vary by machine.
+# - SSH_AGENT_SOCK, as compose.yaml's default is Docker Desktop's path. With no agent, /dev/null lets the containers
+#   start; only deploys need the agent.
+# - DOCKER_GID, the docker socket's group, which the image is built with so it can run scrapers and the Docker specs.
+LINUX_HOST := if [ "$$(uname)" = Linux ] && [ "$$(docker info --format '{{.OperatingSystem}}' 2>/dev/null)" != "Docker Desktop" ]; then \
+	{ [ -n "$$SSH_AGENT_SOCK" ] || grep -qs '^SSH_AGENT_SOCK=' .env || export SSH_AGENT_SOCK="$${SSH_AUTH_SOCK:-/dev/null}"; }; \
+	{ [ -n "$$DOCKER_GID" ] || grep -qs '^DOCKER_GID=' .env || export DOCKER_GID="$$(stat -c %g /var/run/docker.sock)"; }; fi;
+
+# Runs a command in the web container, or in a fresh one if it has stopped (rebuilt first if, say, DOCKER_GID changed)
+in_web = if [ -n "$$(docker compose ps -q --status running web)" ]; then docker compose exec web $(1); else $(LINUX_HOST) docker compose run --build --rm web $(1); fi
 
 # For running Rails on the host. mise is preferred, rbenv works too; both read .ruby-version (mise via mise.toml).
 setup: services-up ## Install Ruby (with mise or rbenv), gems and config, and prepare the database, to run Rails on the host
@@ -154,7 +159,7 @@ setup: services-up ## Install Ruby (with mise or rbenv), gems and config, and pr
 # The stack is defined in .devcontainer/compose.yaml (see "Docker development environment" in AGENTS.md).
 # --wait returns once every service passes its healthcheck, so the next command can use them straight away.
 up: ssh-known-hosts ## Start everything, including the app on port 3000, once it's ready
-	$(LINUX_SSH_AGENT) docker compose up --build --wait -d
+	$(LINUX_HOST) docker compose up --build --wait -d
 services-up: ## Start MySQL, Redis and Elasticsearch only (SERVICES="redis elasticsearch" to skip MySQL)
 	docker compose up --build --wait -d $${SERVICES:-mysql redis elasticsearch}
 down: ## Stop and remove the containers, keeping the data
@@ -164,28 +169,19 @@ status: ## Show each container's health and the host ports it's published on
 logs: ## Follow the logs of every container (or SERVICE=web for one)
 	docker compose logs -f $(SERVICE)
 shell: ## Open a shell in the web container, or in a fresh one if it has stopped (e.g. after a failed start)
-	@if [ -n "$$(docker compose ps -q --status running web)" ]; then docker compose exec web bash -i; else $(LINUX_SSH_AGENT) docker compose run --rm web bash -i; fi
+	@$(call in_web,bash -i)
 
-rspec: ## Run all rspec tests (Optionally add DONT_RUN_DOCKER_TESTS=1 or DONT_RUN_GITHUB_TESTS=1)
-	RAILS_ENV=test bundle exec rspec
-
-test: quick-tests all-tests ## Run quick test then everything for a full coverage/index.html report
-
-quick-tests: ## Run quick rspec tests (excludes slow, docker and github tests)
-	DONT_RUN_GITHUB_TESTS=1 DONT_RUN_DOCKER_TESTS=1 bundle exec rake
-	echo "Passed quick tests!"
-
-ci-tests: ## Run the same rspec tests as CI (slow but not docker nor github app tests)
-	DONT_RUN_DOCKER_TESTS=1 RUN_SLOW_TESTS=1 DONT_RUN_GITHUB_TESTS=1 bundle exec rake
-	echo "Passed CI tests!"
-
-all-tests: ## Run all rspec tests
-	RUN_SLOW_TESTS=1 bundle exec rake
-	echo "Passed all tests!"
-
-lint: ## Lint code
-	bundle exec rubocop
-	bundle exec haml-lint
+# The same checks as CI, in the web container; see "Running the tests" in AGENTS.md
+test: ## Run the specs as CI does, after resetting the test database (ARGS=spec/models/scraper_spec.rb:42 to narrow)
+	@$(call in_web,bin/rails db:create db:test:prepare)
+	@$(call in_web,env DONT_RUN_DOCKER_TESTS=1 RUN_SLOW_TESTS=1 DONT_RUN_GITHUB_TESTS=1 bin/rspec $(ARGS))
+all-tests: ## (SLOW) Run every spec, including the Docker ones (after make dev-scraper-images dev-scraper-network)
+	@$(call in_web,bin/rails db:create db:test:prepare)
+	@$(call in_web,env RUN_SLOW_TESTS=1 bin/rspec $(ARGS))
+lint: ## Run RuboCop and haml-lint as CI does (ARGS=<paths> for RuboCop on just those)
+	@$(call in_web,$(if $(ARGS),bundle exec rubocop $(ARGS),bash -c 'bundle exec rubocop && bundle exec haml-lint'))
+console: ## Open a Rails console in the web container
+	@$(call in_web,bin/rails console)
 
 # Everything this checkout built, so the next `make up` rebuilds from scratch. The data is kept.
 # VS Code's dev container builds its own images on top of compose's. Only this project's containers say which

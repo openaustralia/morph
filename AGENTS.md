@@ -179,31 +179,31 @@ specs, so tests behave differently depending on whether you did that step.
 
 ## Running the tests
 
-There are three test profiles, and which one you want depends on what you are
-about to claim (`make help` lists the rest of the targets):
+The specs run in the web container, using the running one or a fresh one if the stack is stopped (`make help` lists
+the rest of the targets):
 
 ```sh
-make quick-tests   # excludes docker and GitHub specs. Fast feedback.
-make ci-tests      # same exclusions as GitHub Actions. Run before taking a PR out of draft.
-make all-tests     # everything, including the slow Docker integration specs.
+make test          # what CI runs. Run before taking a PR out of draft.
+make all-tests     # (SLOW) everything, including the Docker integration specs.
+make lint          # RuboCop and haml-lint, as CI runs them.
+make console       # a Rails console.
 ```
+
+Both test targets reset the test database first, so they work on a fresh stack, and take `ARGS=` to narrow them,
+e.g. `make test ARGS=spec/models/scraper_spec.rb:42`. The Docker specs need `make dev-scraper-images
+dev-scraper-network` first, and a web image built with the host's docker group: `make up` passes it on native Linux
+(`DOCKER_GID`), so after changing it, `make up` again to rebuild.
 
 `spec/spec_helper.rb` excludes `:docker` and `:github` specs by itself when
 `docker info` fails or the GitHub App private key
-(`config/morph-github-app.private-key.pem`) is missing, so a profile can run
+(`config/morph-github-app.private-key.pem`) is missing, so a run can include
 fewer specs than its name suggests. `RUN_SLOW_TESTS=1` opts in to `:slow`
-specs, and `make rspec` sets none of these variables.
+specs.
 
 CI runs `bundle exec rspec spec -fd` with `DONT_RUN_DOCKER_TESTS=1
-RUN_SLOW_TESTS=1 DONT_RUN_GITHUB_TESTS=1`. A green `make quick-tests` does not
-mean CI will pass.
-
-To run one file or one example:
-
-```sh
-bundle exec rspec spec/models/scraper_spec.rb
-bundle exec rspec spec/models/scraper_spec.rb -e "some description"
-```
+RUN_SLOW_TESTS=1 DONT_RUN_GITHUB_TESTS=1`, the same variables `make test` sets.
+`bin/rspec` on its own, in `make shell`, sets none of them, so a green run there
+does not mean CI will pass.
 
 ### Coverage thresholds are set per profile
 
@@ -212,10 +212,10 @@ profile. If you add or remove code and coverage moves, the run fails on the
 threshold rather than on a spec, and you have to update the matching number by
 hand. Update only the one for the profile you actually ran, and say in the pull
 request why it moved. `make all-tests` without the GitHub App private key is
-silently held to the `ci-tests` threshold.
+silently held to the `make test` threshold.
 
-Thresholds are skipped when you pass specific spec files or `--example`, so a
-passing single-file run tells you nothing about coverage.
+Thresholds are skipped when you pass specific spec files (in `ARGS=` too) or
+`--example`, so a passing single-file run tells you nothing about coverage.
 
 ### VCR, WebMock and Docker do not mix
 
@@ -234,7 +234,7 @@ silently rather than loudly:
 
 ## Linting and type checking
 
-Both linters gate CI, and `make lint` runs both:
+Both linters gate CI, and `make lint` runs both in the web container:
 
 ```sh
 bundle exec rubocop

@@ -384,7 +384,7 @@ here on it is the staging environment this project otherwise lacks.
   separation was already done in Phase 2, so expect mostly RBI churn,
   stdlib gem extractions and Ruby 3.x strictness fixes. Update
   `.ruby-version`, `Gemfile`, `config/deploy.rb`, CI and the development
-  `Dockerfile`; regenerate all Sorbet RBIs. Note that landing
+  `.devcontainer/Dockerfile`; regenerate all Sorbet RBIs. Note that landing
   the Ruby 3.4 change on `main` ends deployability to the old server (its
   ceiling is 3.0.7), so merge it only once the rehearsal server has
   validated it, shortly before cutover; until then it lives on a branch

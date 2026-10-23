@@ -72,8 +72,9 @@ STRIPE_SECRET_KEY=sk_test_xxxxxxxxxxxxxxxxxxxxxxxx
 # Secret for authenticating sync / faye
 SYNC_AUTH_TOKEN=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 
-# So we can access docker in docker in tests - Set to docker id in /etc/groups
-DOCKER_GID=999
+# The docker socket's group, so the containers can run scrapers and the Docker specs. make up detects it on Linux;
+# set it only for plain docker compose or the dev container, to the group of /var/run/docker.sock (`stat -c %g`).
+#DOCKER_GID=999
 
 # -------------------------------
 # Optional
