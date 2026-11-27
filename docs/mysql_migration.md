@@ -35,6 +35,7 @@ servers, and the tasks refuse to run if the target is the source.
 | `MYSQL_MIGRATION_S3_PREFIX` | Key prefix for the archive, such as `log_lines`. Required, no default |
 | `MYSQL_MIGRATION_ARCHIVE_DIR` | Practice only: a local directory used instead of S3 |
 | `MYSQL_MIGRATION_S3_REGION`, `_S3_PROFILE`, `_S3_ENDPOINT` | Optional: region such as `ap-southeast-2`, a named AWS profile that holds the archive's own credentials, and an endpoint override |
+| `MYSQL_MIGRATION_SCRUB_BATCH_ROWS` | Primary key ids per scrub batch (default 50,000) |
 | `MYSQL_MIGRATION_ARCHIVE_SLICE_ROWS` | Log line ids per archive slice (default 5,000,000) |
 | `MYSQL_MIGRATION_ARCHIVE_MANIFEST` | Where the archive manifest is kept (default in the report directory) |
 | `MORPH_REHEARSAL` | Must be exactly `true` for the scrub to run. See "What the infrastructure repository must provide" below |
@@ -145,10 +146,38 @@ these. The tasks expect exactly this:
    `rake mysql_migration:verify_scrub` runs the same check on its own and changes
    nothing. API keys are random after the scrub, so that check can only report a
    missing key. The scrub is not part of the cutover and is outside the 4-hour timing.
-   Free-text columns can still hold addresses or secrets, and are not scrubbed:
-   `log_lines.text`, `api_queries.query`, `domains.meta` and `domains.title`,
-   `active_admin_comments.body` and the `owners` profile fields (`name`, `nickname`,
-   `blog`, `company`, `gravatar_url`). Decide on those before the first dry run.
+
+   The free-text and profile columns are scrubbed too, each with fixed text of the
+   same type (empty values, NULL or an empty string, stay as they are):
+
+   | Column | Becomes |
+   | --- | --- |
+   | `log_lines.text` | `Log output removed for rehearsal` |
+   | `api_queries.query` | `Query removed for rehearsal` |
+   | `domains.meta`, `domains.title` | `Description removed for rehearsal`, `Title removed for rehearsal` |
+   | `active_admin_comments.body` | `Comment removed for rehearsal` |
+   | `owners.name`, `owners.company` | `Scrubbed owner`, `Scrubbed company` |
+   | `owners.blog`, `owners.gravatar_url` | `https://example.invalid/`, `https://example.invalid/gravatar.png` |
+   | `owners.nickname` | `owner-<id>`, which is distinct because `friendly_id` finds an owner by nickname |
+
+   None of these has a JSON or format constraint. The placeholders fit their columns
+   and none is NULL, and a spec checks both. Because `owners.nickname` changes
+   while `scrapers.full_name` does not, rehearsal pages for restored scrapers may
+   not line up with their owners. The rehearsal runs only test scrapers from a test
+   GitHub account (#1567), and signing in refreshes the nickname.
+
+   `log_lines` is about 111 GB, so no table is updated in one statement. Each is
+   walked in ranges of primary keys (`MYSQL_MIGRATION_SCRUB_BATCH_ROWS`, default
+   50,000), each range is one short transaction with a small undo log, and each
+   range is checked as soon as it is updated, while its pages are cached. The last
+   finished id is written to `scrub-progress.json` in the report directory, so an
+   interrupted scrub carries on where it stopped, and the restore removes that file
+   because a fresh restore starts over. Progress prints every 10 seconds, and the
+   report records the seconds each table took. The dry runs record the real time. On
+   the retained 2% of `log_lines` this is quick. If the whole archive has been
+   backfilled first, the scrub reads all 111 GB, so expect it to take hours; a
+   rehearsal that only needs the retained rows can scrub before the backfill.
+   `verify_scrub` walks the same ranges again, so it takes about as long.
 7. After cutover: `rake mysql_migration:backfill_log_lines` loads the archive
    into the existing table, one slice at a time. Run it in off-peak slots and stop
    it in the morning: progress files let it resume, and re-loading a slice is

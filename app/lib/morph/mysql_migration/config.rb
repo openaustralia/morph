@@ -30,6 +30,18 @@ module Morph
         end
       end
 
+      # Rows per batch when the scrub rewrites free-text columns. A batch is one short transaction.
+      sig { returns(Integer) }
+      def scrub_batch_rows
+        integer("MYSQL_MIGRATION_SCRUB_BATCH_ROWS", 50_000)
+      end
+
+      # Where an interrupted scrub records how far it got. The restore removes it, because a fresh restore starts over.
+      sig { returns(String) }
+      def scrub_progress_path
+        File.join(report_dir, "scrub-progress.json")
+      end
+
       # The filter the last dump used. Verification reads this rather than working the filter out again, because the
       # 30-day cutoff moves on while a dump, a restore and a verification run.
       sig { returns(String) }

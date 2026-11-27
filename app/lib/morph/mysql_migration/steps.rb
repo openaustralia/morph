@@ -123,6 +123,7 @@ module Morph
           target = @config.target
           admin = target.client(database: nil)
           restorer = Restore.new(admin, database: target.database)
+          FileUtils.rm_f(@config.scrub_progress_path) # a fresh restore starts the scrub over
           report["local_infile_enabled"] = restorer.local_infile_enabled?
           warn "local_infile is off on the target: loadDump needs it on" unless report.data["local_infile_enabled"]
           shell = shell_for(target)
@@ -169,7 +170,8 @@ module Morph
           scrubber.check_allowed!
           client = @config.target.client
           report["rows_changed"] = scrubber.run!(client)
-          remaining = scrubber.remaining_real_values(client)
+          report["free_text_seconds_by_table"] = scrubber.text_timings
+          remaining = scrubber.remaining_real_values(client, include_text: false)
           report["remaining_real_values"] = remaining
           raise "the scrub left real values behind: #{remaining.join('; ')}" if remaining.any?
         end

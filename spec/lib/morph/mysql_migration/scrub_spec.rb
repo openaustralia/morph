@@ -151,11 +151,28 @@ describe Morph::MysqlMigration::Scrub do
                                     a_string_matching(/runs.ip_address/))
       end
 
+      it "includes the free-text columns unless asked to leave them out" do
+        create(:log_line, text: "a real log line")
+
+        expect(scrub.remaining_real_values(client)).to include(a_string_matching(/log_lines.text still holds real values/))
+        expect(scrub.remaining_real_values(client, include_text: false)).not_to include(a_string_matching(/log_lines.text/))
+      end
+
       it "reports nothing once the scrub has run" do
         scrub.run!(client)
 
         expect(scrub.remaining_real_values(client)).to be_empty
       end
+    end
+
+    it "scrubs the free-text columns too, and reports the time each table took" do
+      create(:log_line, text: "a real log line")
+
+      result = scrub.run!(client)
+
+      expect(LogLine.pluck(:text)).to all(eq("Log output removed for rehearsal"))
+      expect(result).to include("log_lines (free text)" => 1)
+      expect(scrub.text_timings).to include("log_lines" => be_a(Numeric))
     end
 
     it "reports how many owners it changed" do

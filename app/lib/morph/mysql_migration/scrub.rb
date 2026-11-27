@@ -25,6 +25,18 @@ module Morph
       # has no address. Add a column here if a migration adds one.
       IP_COLUMNS = T.let({ "owners" => %w[current_sign_in_ip last_sign_in_ip], "runs" => %w[ip_address] }.freeze, T::Hash[String, T::Array[String]])
 
+      # Every column the scrub replaces, by table, for the guard spec that checks they still exist in db/schema.rb
+      COVERED_COLUMNS = T.let(
+        {
+          "owners" => %w[email access_token remember_token api_key] + IP_COLUMNS.fetch("owners"),
+          "webhooks" => %w[url],
+          "variables" => %w[value],
+          "email_suppressions" => %w[address reply_excerpt],
+          "runs" => IP_COLUMNS.fetch("runs")
+        }.merge(TextScrub::COLUMNS.transform_values(&:keys)) { |_table, scrubbed, text| scrubbed + text }.freeze,
+        T::Hash[String, T::Array[String]]
+      )
+
       PRODUCTION_SERVER_NAMES = T.let(%w[morph.io www.morph.io].freeze, T::Array[String])
 
       sig { params(config: Config).void }
@@ -46,19 +58,31 @@ module Morph
       sig { params(client: T.untyped).returns(T::Hash[String, Integer]) }
       def run!(client)
         check_allowed!
-        {
+        text = text_scrub(client)
+        counts = {
           "owners" => update_owners(client),
           "webhooks" => update_webhooks(client),
           "variables" => update_variables(client),
           "email_suppressions" => update_email_suppressions(client),
           "ip_addresses" => update_ip_addresses(client)
         }
+        free_text = text.run!
+        @text_timings = text.timings
+        counts.merge(free_text.transform_keys { |table| "#{table} (free text)" })
+      end
+
+      # Seconds per table for the free-text part of the last run!, for the report
+      sig { returns(T::Hash[String, Float]) }
+      def text_timings
+        @text_timings || {}
       end
 
       # What is still real after the scrub. An empty list means every value it covers has been replaced.
       # API keys are random after the scrub and cannot be told from real ones, so only a missing key is reported.
-      sig { params(client: T.untyped).returns(T::Array[String]) }
-      def remaining_real_values(client)
+      # The free-text columns walk whole tables, so the scrub step leaves them out (it checks each batch as it goes)
+      # and verify_scrub includes them.
+      sig { params(client: T.untyped, include_text: T::Boolean).returns(T::Array[String]) }
+      def remaining_real_values(client, include_text: true)
         checks = {
           "owners with an email that is not a placeholder" => "SELECT COUNT(*) FROM owners WHERE email IS NULL OR email NOT LIKE 'owner-%@example.invalid'",
           "owners with an access or remember token" => "SELECT COUNT(*) FROM owners WHERE access_token IS NOT NULL OR remember_token IS NOT NULL",
@@ -68,10 +92,11 @@ module Morph
           "suppressed addresses that are not placeholders" => "SELECT COUNT(*) FROM email_suppressions WHERE address NOT LIKE 'suppressed-%@example.invalid'",
           "reply excerpts that are not the placeholder" => "SELECT COUNT(*) FROM email_suppressions WHERE reply_excerpt IS NOT NULL AND reply_excerpt <> '#{REPLY_PLACEHOLDER}'"
         }.merge(ip_checks)
-        checks.filter_map do |description, sql|
+        problems = checks.filter_map do |description, sql|
           count = client.query(sql, as: :array).first.first.to_i
           "#{count} #{description}" if count.positive?
         end
+        include_text ? problems + text_scrub(client).remaining_real_values : problems
       end
 
       private
@@ -85,6 +110,11 @@ module Morph
               api_key = SHA2(CONCAT('scrubbed-', id, '-', UUID()), 256)
         SQL
         client.affected_rows
+      end
+
+      sig { params(client: T.untyped).returns(TextScrub) }
+      def text_scrub(client)
+        TextScrub.new(client, progress_path: @config.scrub_progress_path, batch_rows: @config.scrub_batch_rows)
       end
 
       sig { returns(T::Hash[String, String]) }

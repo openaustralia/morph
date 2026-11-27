@@ -212,6 +212,15 @@ describe Morph::MysqlMigration::Steps do
     end
   end
 
+  it "starts the scrub over after a fresh restore" do
+    FileUtils.mkdir_p(File.dirname(config.scrub_progress_path))
+    File.write(config.scrub_progress_path, "{}")
+
+    steps.restore(dry_run: true)
+
+    expect(File.exist?(config.scrub_progress_path)).to be false
+  end
+
   describe "#backfill_log_lines" do
     it "refuses without a manifest" do
       expect { steps.backfill_log_lines }.to raise_error(/no archive manifest/)
@@ -253,7 +262,7 @@ describe Morph::MysqlMigration::Steps do
       end
 
       it "fails if real values remain after the scrub" do
-        scrubber = instance_double(Morph::MysqlMigration::Scrub, check_allowed!: nil, run!: {}, remaining_real_values: ["1 variables with a value that is not the placeholder"])
+        scrubber = instance_double(Morph::MysqlMigration::Scrub, check_allowed!: nil, run!: {}, text_timings: {}, remaining_real_values: ["1 variables with a value that is not the placeholder"])
         allow(Morph::MysqlMigration::Scrub).to receive(:new).and_return(scrubber)
 
         expect { steps.scrub }.to raise_error(/left real values behind/)
