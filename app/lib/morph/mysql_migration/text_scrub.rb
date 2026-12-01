@@ -57,7 +57,7 @@ module Morph
         result = COLUMNS.to_h do |table, columns|
           started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
           rows = scrub_table(table, columns, done)
-          @timings[table] = (Process.clock_gettime(Process::CLOCK_MONOTONIC) - started).round(2)
+          @timings[table] = (Process.clock_gettime(Process::CLOCK_MONOTONIC) - started).round(2).to_f
           [table, rows]
         end
         FileUtils.rm_f(@progress_path)
@@ -115,16 +115,12 @@ module Morph
         @client.query("SELECT 1 FROM `#{table}` WHERE id BETWEEN #{from} AND #{to} AND (#{bad.join(' OR ')}) LIMIT 1").any?
       end
 
-      sig { params(table: String).returns(T::Enumerator[[Integer, Integer]]) }
+      sig { params(table: String).returns(T::Array[[Integer, Integer]]) }
       def each_range(table)
         min, max = bounds(table)
-        Enumerator.new do |yielder|
-          from = min
-          while min && max && from <= max
-            yielder << [from, from + @batch_rows - 1]
-            from += @batch_rows
-          end
-        end
+        return [] if min.nil? || max.nil?
+
+        (min..max).step(@batch_rows).map { |from| [from, from + @batch_rows - 1] }
       end
 
       sig { params(table: String).returns([T.nilable(Integer), T.nilable(Integer)]) }

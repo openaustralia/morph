@@ -42,6 +42,7 @@ module Morph
       sig { params(config: Config).void }
       def initialize(config:)
         @config = config
+        @text_timings = T.let(nil, T.nilable(T::Hash[String, Float]))
       end
 
       sig { void }
