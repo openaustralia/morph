@@ -85,8 +85,29 @@ these. The tasks expect exactly this:
   with 8.4.8, so install 8.4.x from that package and check the version with
   `mysqlsh --version`. The package name and version on 26.04 come from #1562 and
   have not been checked on a 26.04 host.
-- `local_infile` switched on in MySQL 8.4, which `loadDump` needs on the target.
+- `local_infile` left OFF in the MySQL 8.4 configuration file, always. The post-cutover
+  backfill turns it on at runtime for each slot and off again afterwards (see
+  "Why local_infile is handled this way" below), so the database user the
+  backfill connects as needs the `SYSTEM_VARIABLES_ADMIN` privilege (or the
+  deprecated `SUPER`). A MySQL restart puts the setting back to OFF.
 - The archive bucket and its credentials, as above, and nothing for the backup bucket.
+
+## Why local_infile is handled this way
+
+`loadDump` loads with `LOAD DATA LOCAL INFILE`, so the global `local_infile` on
+the target must be ON while it runs. MySQL 8.4 defaults it to OFF. MySQL Shell
+does not turn it on or off itself: the MySQL Shell 8.4 documentation says only
+that it "must be ON for the duration of the import", and the 8.4.8 source
+(`load_dump_options.cc`) checks `SHOW GLOBAL VARIABLES LIKE 'local_infile'` and
+stops with "local_infile disabled in server" if it is OFF. So the backfill does
+it, with `SET GLOBAL`, which the MySQL 8.4 reference ("System variable
+privileges") says needs the `SYSTEM_VARIABLES_ADMIN` privilege or the deprecated
+`SUPER`. It uses `SET GLOBAL`, not `SET PERSIST`, so nothing is written to
+`mysqld-auto.cnf` and a restart always returns the setting to the configuration
+file's OFF. Before turning it on the task checks the privilege by setting the
+variable to the value it already has, which changes nothing. The setting is
+global, so it is on for every connection while a slot runs, which is why it is
+kept to the nightly slot.
 
 ## Order of work
 
@@ -112,8 +133,10 @@ these. The tasks expect exactly this:
    a file in the report directory as well. The dump is consistent.
 4. `rake mysql_migration:restore` creates the database as `utf8mb4_unicode_ci`,
    loads production's own DDL, converts the still-empty tables, then loads the
-   data. It refuses a database that already has tables, and `local_infile` must
-   be on for the target.
+   data. It refuses a database that already has tables. The restore does not
+   change `local_infile`: `loadDump` needs it ON, and the restore warns if it is
+   OFF, so turn it on by hand with `SET GLOBAL local_infile = 1` before a restore
+   and off with `SET GLOBAL local_infile = 0` after.
 5. `rake mysql_migration:verify` compares source and target and records the
    time. Run it before the scrub. It reads the `log_lines` filter the dump
    recorded (`log_lines_where.sql` in the report directory) rather than working
@@ -179,13 +202,24 @@ these. The tasks expect exactly this:
    rehearsal that only needs the retained rows can scrub before the backfill.
    `verify_scrub` walks the same ranges again, so it takes about as long.
 7. After cutover: `rake mysql_migration:backfill_log_lines` loads the archive
-   into the existing table, one slice at a time. Run it in off-peak slots and stop
-   it in the morning: progress files let it resume, and re-loading a slice is
-   harmless. Copy the manifest from the machine that made the archive first. When
-   it is done, `VERIFY_SCOPE=backfill rake mysql_migration:verify` checks each archived
-   id range holds the row count recorded when it was archived (the old server is
-   stopped by then, so it needs only the target), and `rake mysql_migration:checksums` before and after a re-run
-   (`BASELINE=` the earlier report) shows that a re-run changes nothing.
+   into the existing table, one slice at a time. Each run is one nightly slot: run
+   it in the off-peak window and stop it in the morning, because progress files let
+   it resume and re-loading a slice is harmless. Copy the manifest from the machine
+   that made the archive first. For the length of the run it turns `local_infile`
+   on with `SET GLOBAL local_infile = 1`, and it turns it off again with
+   `SET GLOBAL local_infile = 0` when the run ends, whether it finishes, fails or is
+   interrupted (`Ctrl-C` or a termination signal). If the database user cannot set it, the
+   task stops before loading anything and names the privilege. If the process is
+   killed outright, or MySQL restarts, the setting is off again at the restart,
+   and the next slot turns it on afresh. If turning it off fails, the task says
+   so loudly: run `SET GLOBAL local_infile = 0` by hand. A dry run
+   (`DRY_RUN=1`) never changes the setting: it runs MySQL Shell's dry run if
+   `local_infile` is already ON, and otherwise says that it did not try the load.
+   When the backfill is done, `VERIFY_SCOPE=backfill rake mysql_migration:verify`
+   checks each archived id range holds the row count recorded when it was archived
+   (the old server is stopped by then, so it needs only the target), and
+   `rake mysql_migration:checksums` before and after a re-run (`BASELINE=` the
+   earlier report) shows that a re-run changes nothing.
 
 `DRY_RUN=1` on the dump, archive, restore and backfill tasks passes MySQL Shell's
 `dryRun`, which checks the options without writing. Run each with it first.
@@ -211,5 +245,5 @@ unchecked on the pull request:
 - The archive and backfill against S3 itself
 - The size of the filter with real data (at most about 67,000 literal ids, from 11,127 scrapers with 6 kept runs each), and the
   time for the dump, the load and `verify` on 117 GB, set against the 4-hour bar
-- That `local_infile` and the privileges `loadDump` needs are available on the target
+- That the database user has `SYSTEM_VARIABLES_ADMIN` (or `SUPER`) on the real target, and the other privileges `loadDump` needs
 - The backfill's effect on web and scraper latency, and the thread count to use

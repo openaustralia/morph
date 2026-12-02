@@ -3,8 +3,6 @@
 
 module Morph
   module MysqlMigration
-    class ScrubRefused < StandardError; end
-
     # Makes a restored copy of production data unable to contact real people or services (#1567):
     # emails become distinct placeholders at an invalid domain, scraper variable values (which hold secrets) become one
     # fixed placeholder, suppressed addresses become distinct addresses that cannot deliver, reply excerpts become fixed text, IP addresses

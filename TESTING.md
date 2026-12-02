@@ -58,7 +58,7 @@ The specs cover everything except running MySQL Shell (`Morph::MysqlMigration::S
 - `dump`: the `where` filter on `log_lines` is accepted and the dump holds only the retained rows
 - `archive_log_lines`: slices appear under the S3 prefix and a second run skips them
 - `restore`: the database ends up `utf8mb4_unicode_ci` throughout, including the four-byte rows
-- `backfill_log_lines`: archived rows load into the populated table, and a re-run changes nothing
+- `backfill_log_lines`: archived rows load into the populated table, and a re-run changes nothing. With `local_infile` OFF in the configuration file, check that it is ON while a slot runs (`SELECT @@GLOBAL.local_infile` from a second session) and OFF after it ends, after Ctrl-C, and after killing the process (a MySQL restart also resets it). With a user that lacks `SYSTEM_VARIABLES_ADMIN`, check the task stops before loading and names the privilege
 - `verify`: passes on a frozen source, and records the elapsed time against the 4-hour bar
 
 ### Error reporting to Sentry

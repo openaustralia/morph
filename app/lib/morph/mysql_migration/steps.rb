@@ -151,12 +151,27 @@ module Morph
           target = @config.target
           shell = shell_for(target)
           report["slices"] = manifest.slices.size
-          manifest.slices.each do |slice|
-            shell.run(shell.load_script(
-                        input_url: "#{@config.archive_base_url}/#{slice.name}", target_schema: target.database,
-                        threads: @config.backfill_threads, progress_file: progress_file("backfill-#{slice.name}"),
-                        load_ddl: false, load_data: true, s3_options: @config.s3_options, dry_run: dry_run
-                      ))
+          local_infile = LocalInfile.new(target.client)
+          load_slices = lambda do
+            manifest.slices.each do |slice|
+              shell.run(shell.load_script(
+                          input_url: "#{@config.archive_base_url}/#{slice.name}", target_schema: target.database,
+                          threads: @config.backfill_threads, progress_file: progress_file("backfill-#{slice.name}"),
+                          load_ddl: false, load_data: true, s3_options: @config.s3_options, dry_run: dry_run
+                        ))
+            end
+          end
+
+          if dry_run
+            # A dry run does not change the setting, and MySQL Shell refuses to start a load while it is off
+            report["local_infile_enabled"] = local_infile.enabled?
+            if report.data["local_infile_enabled"]
+              load_slices.call
+            else
+              warn "dry run: local_infile is off and a dry run does not change it, so the load was not tried"
+            end
+          else
+            local_infile.while_enabled(&load_slices)
           end
         end
       end
