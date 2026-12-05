@@ -7,29 +7,7 @@ describe Morph::MysqlMigration::LocalInfile do
   subject(:local_infile) { described_class.new(client) }
 
   # Stands in for the server, so no spec changes a real server's setting
-  let(:client_class) do
-    Class.new do
-      attr_reader :statements
-
-      def initialize(enabled:, deny: [])
-        @value = enabled ? 1 : 0
-        @deny = deny
-        @statements = []
-      end
-
-      def query(sql, **)
-        @statements << sql
-        raise Mysql2::Error, "Access denied; you need (at least one of) the SUPER or SYSTEM_VARIABLES_ADMIN privilege(s)" if @deny.any? { |d| sql.include?(d) }
-
-        if sql.start_with?("SET GLOBAL")
-          @value = sql[/= (\d)/, 1].to_i
-          []
-        else
-          [[@value]]
-        end
-      end
-    end
-  end
+  let(:client_class) { FakeLocalInfileClient }
   let(:client) { client_class.new(enabled: false) }
 
   def sets

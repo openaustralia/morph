@@ -222,31 +222,12 @@ describe Morph::MysqlMigration::Steps do
   end
 
   describe "#backfill_log_lines" do
-    def set_statements
-      @set_statements ||= []
-    end
+    # CI's database user cannot SET GLOBAL, so the step gets a stand-in server for the setting. The real LocalInfile
+    # runs against it; local_infile_spec covers it, and TESTING.md covers a real server.
+    let(:infile_server) { FakeLocalInfileClient.new(enabled: false) }
 
-    # The slice loads need local_infile, which the step turns on and off on the real test server, so each example
-    # puts the server's own setting back afterwards
-    around do |example|
-      raw = ActiveRecord::Base.connection.raw_connection
-      original = raw.query("SELECT @@GLOBAL.local_infile", as: :array).first.first.to_i
-      example.run
-    ensure
-      raw.query("SET GLOBAL local_infile = #{original}")
-    end
-
-    let(:raw) { ActiveRecord::Base.connection.raw_connection }
-
-    def record_set_statements
-      allow(raw).to receive(:query).and_wrap_original do |original, sql, *args, **kwargs|
-        set_statements << sql if sql.start_with?("SET GLOBAL")
-        original.call(sql, *args, **kwargs)
-      end
-    end
-
-    def global_local_infile
-      raw.query("SELECT @@GLOBAL.local_infile", as: :array).first.first.to_i
+    before do
+      allow(Morph::MysqlMigration::LocalInfile).to(receive(:new).and_wrap_original { |original, _client| original.call(infile_server) })
     end
 
     def archived_one_slice
@@ -268,18 +249,16 @@ describe Morph::MysqlMigration::Steps do
     end
 
     it "turns local_infile on for the loads and off again afterwards" do
-      raw.query("SET GLOBAL local_infile = 0")
       archived_one_slice
-      record_set_statements
       during = []
-      allow(shell).to receive(:run) { |_script| during << global_local_infile }
+      allow(shell).to receive(:run) { |_script| during << infile_server.value }
 
       steps.backfill_log_lines
 
       expect(during).to all(eq(1))
-      expect(set_statements.last).to eq "SET GLOBAL local_infile = 0"
-      expect(set_statements).to include("SET GLOBAL local_infile = 1")
-      expect(global_local_infile).to eq 0
+      expect(infile_server.sets.last).to eq "SET GLOBAL local_infile = 0"
+      expect(infile_server.sets).to include("SET GLOBAL local_infile = 1")
+      expect(infile_server.value).to eq 0
     end
 
     it "turns local_infile off again when a load fails" do
@@ -288,46 +267,45 @@ describe Morph::MysqlMigration::Steps do
 
       expect { steps.backfill_log_lines }.to raise_error("mysqlsh failed")
 
-      expect(global_local_infile).to eq 0
+      expect(infile_server.value).to eq 0
       expect(report("backfill_log_lines")).to include("outcome" => "failed")
     end
 
-    it "stops before loading anything, naming the privilege, when the user cannot set it" do
-      archived_one_slice
-      allow(raw).to receive(:query).and_wrap_original do |original, sql, *args, **kwargs|
-        raise Mysql2::Error, "Access denied" if sql.start_with?("SET GLOBAL")
+    context "when the user cannot set local_infile" do
+      let(:infile_server) { FakeLocalInfileClient.new(enabled: false, deny: ["SET GLOBAL"]) }
 
-        original.call(sql, *args, **kwargs)
+      it "stops before loading anything, naming the privilege" do
+        archived_one_slice
+
+        expect { steps.backfill_log_lines }.to raise_error(Morph::MysqlMigration::LocalInfilePrivilegeMissing, /SYSTEM_VARIABLES_ADMIN/)
+
+        expect(shell.scripts).to be_nil
       end
-
-      expect { steps.backfill_log_lines }.to raise_error(Morph::MysqlMigration::LocalInfilePrivilegeMissing, /SYSTEM_VARIABLES_ADMIN/)
-
-      expect(shell.scripts).to be_nil
     end
 
-    it "does not touch the setting on a dry run, and runs the dry run of the load when it is already on" do
-      raw.query("SET GLOBAL local_infile = 1")
-      archived_one_slice
-      record_set_statements
+    context "when local_infile is already on" do
+      let(:infile_server) { FakeLocalInfileClient.new(enabled: true) }
 
-      steps.backfill_log_lines(dry_run: true)
+      it "does not touch the setting on a dry run, and runs the dry run of the load" do
+        archived_one_slice
 
-      expect(set_statements).to be_empty
-      expect(shell.scripts.size).to eq 2
-      expect(shell.scripts.first).to include('"dryRun":true')
-      expect(global_local_infile).to eq 1
+        steps.backfill_log_lines(dry_run: true)
+
+        expect(infile_server.sets).to be_empty
+        expect(shell.scripts.size).to eq 2
+        expect(shell.scripts.first).to include('"dryRun":true')
+        expect(infile_server.value).to eq 1
+      end
     end
 
     it "does not touch the setting on a dry run when it is off, and says the load was not tried" do
-      raw.query("SET GLOBAL local_infile = 0")
       archived_one_slice
-      record_set_statements
 
       expect { steps.backfill_log_lines(dry_run: true) }.to output(/local_infile is off and a dry run does not change it/).to_stderr
 
-      expect(set_statements).to be_empty
+      expect(infile_server.sets).to be_empty
       expect(shell.scripts).to be_nil
-      expect(global_local_infile).to eq 0
+      expect(infile_server.value).to eq 0
       expect(report("backfill_log_lines")).to include("local_infile_enabled" => false)
     end
   end
