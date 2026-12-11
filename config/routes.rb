@@ -101,6 +101,13 @@ Rails.application.routes.draw do
     end
   end
 
+  # Scraper and run status for admin API keys. Must come before the owner and
+  # "*id" routes below, which would otherwise take /api/... as an owner "api".
+  namespace :api, defaults: { format: :json } do
+    get "owners/:owner_id/scrapers", to: "scrapers#index", as: :owner_scrapers
+    get "scrapers/*id", to: "scrapers#show", as: :scraper, constraints: { id: %r{[^/]+/[^/]+} }
+  end
+
   # These routes with path: "/" need to be at the end
   resources :owners, path: "/", only: [:show]
   resources :users, path: "/", only: :show
