@@ -48,6 +48,11 @@ RSpec.describe "Scraper status API", type: :request do
     end
   end
 
+  it "keeps the key param out of the logs" do
+    filter = ActiveSupport::ParameterFilter.new(Rails.application.config.filter_parameters)
+    expect(filter.filter("key" => "secret", "keyword" => "kept")).to eq("key" => "[FILTERED]", "keyword" => "kept")
+  end
+
   describe "GET /api/owners/:owner/scrapers" do
     def list_path
       "/api/owners/#{owner.nickname}/scrapers"
