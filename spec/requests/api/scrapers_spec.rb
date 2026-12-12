@@ -76,6 +76,14 @@ RSpec.describe "Scraper status API", type: :request do
                                             "status_code" => 255, "git_revision" => "abc123")
     end
 
+    it "picks the newer of two runs queued in the same second" do
+      queued_at = Time.zone.now.change(usec: 0)
+      create(:run, scraper: scraper, queued_at: queued_at)
+      newer = create(:run, scraper: scraper, queued_at: queued_at)
+
+      expect(get_json(list_path)["scrapers"].first["last_run"]).to include("id" => newer.id)
+    end
+
     it "includes private scrapers the key's owner collaborates on" do
       create(:collaboration, scraper: private_scraper, owner: admin, pull: true)
 

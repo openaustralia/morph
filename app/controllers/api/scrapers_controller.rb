@@ -69,14 +69,13 @@ module Api
       value if value&.positive?
     end
 
-    # One query for the whole page. includes(:last_run) would load every run of
-    # every scraper, because last_run is an ordered has_one.
+    # Each scraper's latest run in two small queries; includes(:last_run) would
+    # load every run. Runs are created with queued_at set, so the highest id is
+    # the latest queued, and MAX(id) is read from the scraper_id index alone.
     sig { params(scrapers: T::Array[Scraper]).void }
     def preload_last_runs(scrapers)
-      latest = Run.where(scraper_id: scrapers.map(&:id)).group(:scraper_id).select("scraper_id, MAX(queued_at) AS queued_at")
-      runs = Run.joins("INNER JOIN (#{latest.to_sql}) latest " \
-                       "ON runs.scraper_id = latest.scraper_id AND runs.queued_at = latest.queued_at")
-                .index_by(&:scraper_id)
+      latest_ids = Run.where(scraper_id: scrapers.map(&:id)).group(:scraper_id).maximum(:id).values
+      runs = Run.where(id: latest_ids).index_by(&:scraper_id)
       scrapers.each { |scraper| scraper.association(:last_run).target = runs[scraper.id] }
     end
 
