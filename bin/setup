@@ -8,6 +8,51 @@ def system!(*args)
   system(*args) || abort("\n== Command #{args} failed ==")
 end
 
+def found?(command)
+  system("command -v #{command} >/dev/null 2>&1")
+end
+
+# Ubuntu/Debian packages the native gems in Gemfile.lock build against,
+# none of which are on a minimal install. Only checked once bundle install
+# has failed, as a guess at why.
+def missing_apt_packages
+  missing = []
+  missing << "git" unless found?("git") # render_sync comes from GitHub
+  missing << "build-essential" unless found?("gcc") && found?("g++") && found?("make")
+  missing << "cmake" unless found?("cmake") # rugged builds its own libgit2
+  missing << "pkg-config" unless found?("pkg-config") # rugged
+  {
+    "openssl/ssl.h" => "libssl-dev", # rugged, eventmachine, puma
+    "zlib.h" => "zlib1g-dev", # rugged
+    "yaml.h" => "libyaml-dev", # psych
+    "sqlite3.h" => "libsqlite3-dev" # sqlite3
+  }.each { |header, package| missing << package unless File.exist?("/usr/include/#{header}") }
+  missing << "default-libmysqlclient-dev" unless found?("mysql_config") || found?("mariadb_config") # mysql2
+  # OpenSSL 3.5 (Ubuntu 26.04) asks static links, as rugged's is, to include this
+  if found?("pkg-config") && found?("cc") &&
+     `pkg-config --static --libs libcrypto 2>/dev/null`.include?("jitterentropy") &&
+     !File.exist?(`cc -print-file-name=libjitterentropy.a`.strip)
+    missing << "libjitterentropy3-dev"
+  end
+  missing
+end
+
+def explain_bundle_install_failure
+  puts "\n== bundle install failed =="
+  if RUBY_PLATFORM.include?("darwin")
+    puts "Native macOS development is not supported: Gemfile.lock only locks Linux platforms."
+    puts "Use the devcontainer instead (see README.md and docs/adr/0006-*.md)."
+  elsif !found?("apt-get")
+    puts "Check the errors above. On Ubuntu/Debian this script would list the missing build libraries."
+  elsif (missing = missing_apt_packages).empty?
+    puts "No missing build libraries found, so check the errors above."
+  else
+    puts "These build libraries look to be missing. Install them, then run bin/setup again:"
+    puts "\n    sudo apt install #{missing.join(' ')}"
+  end
+  exit 1
+end
+
 FileUtils.chdir APP_ROOT do
   # This script is a way to setup or update your development environment automatically.
   # This script is idempotent, so that you can run it at anytime and get an expectable outcome.
@@ -15,7 +60,7 @@ FileUtils.chdir APP_ROOT do
 
   puts '== Installing dependencies =='
   system! 'gem install bundler --conservative'
-  system('bundle check') || system!('bundle install')
+  system('bundle check') || system('bundle install') || explain_bundle_install_failure
 
   # Install JavaScript dependencies
   # system('bin/yarn')
