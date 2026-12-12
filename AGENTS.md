@@ -142,72 +142,41 @@ specs, so tests behave differently depending on whether you did that step.
 ## Running the tests
 
 There are three test profiles, and which one you want depends on what you are
-about to claim:
+about to claim (`make help` lists the rest of the targets):
 
 ```sh
 make quick-tests   # excludes docker and GitHub specs. Fast feedback.
 make ci-tests      # same exclusions as GitHub Actions. Run before taking a PR out of draft.
 make all-tests     # everything, including the slow Docker integration specs.
-make test          # quick-tests then all-tests
 ```
 
-`make help` lists all 24 targets. This file covers only the ones whose behaviour
-is not obvious from the name.
+`spec/spec_helper.rb` excludes `:docker` and `:github` specs by itself when
+`docker info` fails or the GitHub App private key
+(`config/morph-github-app.private-key.pem`) is missing, so a profile can run
+fewer specs than its name suggests. `RUN_SLOW_TESTS=1` opts in to `:slow`
+specs, and `make rspec` sets none of these variables.
 
-Three environment variables control what gets skipped, and `spec/spec_helper.rb`
-sets them itself when the prerequisites are missing:
-
-- `RUN_SLOW_TESTS=1` opts *in* to specs tagged `:slow`. Without it they are
-  excluded.
-- `DONT_RUN_DOCKER_TESTS=1` excludes specs tagged `:docker`. These are also
-  excluded automatically if `docker info` fails.
-- `DONT_RUN_GITHUB_TESTS=1` excludes specs tagged `:github`. These are also
-  excluded automatically if `GITHUB_APP_INSTALLED_BY` is unset or
-  `config/morph-github-app.private-key.pem` is missing.
-
-`make rspec` is a fourth entry point, running `RAILS_ENV=test bundle exec rspec`
-and setting none of those variables itself, so slow specs stay excluded unless
-you pass `RUN_SLOW_TESTS=1` yourself.
-
-CI (`.github/workflows/ruby.yml`) runs `bundle exec rspec spec -fd` with all
-three of `DONT_RUN_DOCKER_TESTS=1 RUN_SLOW_TESTS=1 DONT_RUN_GITHUB_TESTS=1`.
-`make ci-tests` sets the same three variables but reaches the specs through
-`bundle exec rake`, so it selects the same specs by a different route rather
-than running CI's exact command. A green `make quick-tests` therefore does not
+CI runs `bundle exec rspec spec -fd` with `DONT_RUN_DOCKER_TESTS=1
+RUN_SLOW_TESTS=1 DONT_RUN_GITHUB_TESTS=1`. A green `make quick-tests` does not
 mean CI will pass.
-
-To run one file or one example:
-
-```sh
-bundle exec rspec spec/models/scraper_spec.rb
-bundle exec rspec spec/models/scraper_spec.rb -e "some description"
-```
 
 ### Coverage thresholds are hardcoded per profile
 
 `spec/spec_helper.rb` sets a different `SimpleCov.minimum_coverage` for each
-profile: 76.67 for `quick-tests` (calibrated in the containerised dev
-environment; native Linux runs measure slightly higher), 80.05 for `ci-tests`,
-and 87.02 for
-`all-tests` but only when Docker and the GitHub App private key are both
-present. Because the Docker and GitHub exclusions switch themselves on when
-their prerequisites are missing, `make all-tests` on a machine without
-`config/morph-github-app.private-key.pem` is silently held to 80.05, not 87.02.
+profile. If you add or remove code and coverage moves, the run fails on the
+threshold rather than on a spec, and you have to update the matching number by
+hand. Update only the one for the profile you actually ran, and say in the pull
+request why it moved. `make all-tests` without the GitHub App private key is
+silently held to the `ci-tests` threshold.
 
-If you add or remove code and coverage moves, the run fails on the threshold
-rather than on a spec, and you have to update the matching number by hand.
-Update only the one for the profile you actually ran, and say in the pull
-request why it moved.
-
-Thresholds are skipped entirely when you pass specific spec files or
-`--example`, so a passing single-file run tells you nothing about coverage.
+Thresholds are skipped when you pass specific spec files or `--example`, so a
+passing single-file run tells you nothing about coverage.
 
 ### VCR, WebMock and Docker do not mix
 
 `spec/spec_helper.rb` switches behaviour on example metadata: `:docker` turns
 VCR off and allows real network access, `:webmock` turns VCR off and disallows
 it, and everything else must wrap its HTTP calls in `VCR.use_cassette`.
-Cassettes live in `spec/fixtures/vcr_cassettes`.
 
 Two deliberate workarounds in there are easy to undo by accident, and both fail
 silently rather than loudly:
@@ -269,41 +238,15 @@ Check for security updates with `bundle exec ruby-audit` and
 
 ## Apple Silicon
 
-Native macOS development is unsupported, and the containerised dev environment
-(the devcontainer, or `make docker-up`) is the supported route. The reasons and
-trade-offs are recorded in
-`docs/adr/0006-containerised-dev-environment-via-devcontainer.md`; the short
-version is that `Gemfile.lock` locks only `x86_64-linux` and `sorbet-static`
-ships no build for current macOS versions, while Sorbet also has no Linux ARM64
-build, so `docker-compose.yml` forces `platform: linux/amd64` for the Ruby
-containers. On Apple silicon you must switch on "Use Rosetta for x86/amd64
-emulation on Apple Silicon" in Docker Desktop, and containers will be slow.
+Native macOS development is unsupported. Use the containerised dev environment
+(`make docker-up` or the devcontainer). `README.md` ("Developing on macOS")
+has the setup steps and
+`docs/adr/0006-containerised-dev-environment-via-devcontainer.md` has the
+reasons. If a container refuses to start naming an SSH path, the comments in
+`docker-compose.yml` explain the fix.
 
-Terminology: architecture (amd64/arm64) is never called "platform" in this
-repository, because Platform already means a buildstep image tag (see
-`GLOSSARY.md`).
-
-Running scrapers locally (and the `:docker` specs) needs two host-side setup
-steps first: `make dev-scraper-images` (pulls the buildstep tags in a form
-the containerd image store can build from) and `make dev-scraper-network`
-(pre-creates the `morph` network with an auto-allocated subnet). ADR 0006
-records why.
-
-Capistrano deployments run from inside the devcontainer, which reaches the
-host's SSH agent through the socket `docker-compose.yml` mounts at
-`/tmp/ssh-agent.sock`. Docker Desktop bridges the host agent to a fixed path
-inside its VM; on native Linux set `SSH_AGENT_SOCK` to your own
-`$SSH_AUTH_SOCK` instead. That socket arrives root-owned, so
-`bin/docker-entrypoint` claims it for the `deploy` user, and
-`~/.ssh/known_hosts` is mounted so host keys stay pinned rather than being
-accepted on first sight. Neither mount lets Docker invent a missing source,
-because the default there is to create it as an empty directory that mounts
-over the target and breaks ssh silently. So a container that refuses to start
-naming one of those two paths is telling you the host is missing it: set
-`SSH_AGENT_SOCK`, or let `make docker-up` or the devcontainer create
-`known_hosts` for you. `make vagrant-up` does not work on Apple silicon at all
-(VirtualBox with an amd64 box), and Ansible provisioning from macOS is
-untested.
+Architecture (amd64/arm64) is never called "platform" in this repository,
+because Platform already means a buildstep image tag (see `GLOSSARY.md`).
 
 `make docker-clean` runs `docker system prune -af --volumes`, which destroys
 the MySQL and Elasticsearch volumes as well as the images. Use `make
