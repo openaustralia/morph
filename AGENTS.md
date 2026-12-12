@@ -160,7 +160,14 @@ CI runs `bundle exec rspec spec -fd` with `DONT_RUN_DOCKER_TESTS=1
 RUN_SLOW_TESTS=1 DONT_RUN_GITHUB_TESTS=1`. A green `make quick-tests` does not
 mean CI will pass.
 
-### Coverage thresholds are hardcoded per profile
+To run one file or one example:
+
+```sh
+bundle exec rspec spec/models/scraper_spec.rb
+bundle exec rspec spec/models/scraper_spec.rb -e "some description"
+```
+
+### Coverage thresholds are set per profile
 
 `spec/spec_helper.rb` sets a different `SimpleCov.minimum_coverage` for each
 profile. If you add or remove code and coverage moves, the run fails on the
@@ -177,6 +184,7 @@ passing single-file run tells you nothing about coverage.
 `spec/spec_helper.rb` switches behaviour on example metadata: `:docker` turns
 VCR off and allows real network access, `:webmock` turns VCR off and disallows
 it, and everything else must wrap its HTTP calls in `VCR.use_cassette`.
+Cassettes live in `spec/fixtures/vcr_cassettes`.
 
 Two deliberate workarounds in there are easy to undo by accident, and both fail
 silently rather than loudly:
@@ -239,11 +247,12 @@ Check for security updates with `bundle exec ruby-audit` and
 ## Apple Silicon
 
 Native macOS development is unsupported. Use the containerised dev environment
-(`make docker-up` or the devcontainer). `README.md` ("Developing on macOS")
-has the setup steps and
+(`make docker-up` or the devcontainer). `README.md` ("Developing on macOS
+(Apple silicon)") has the setup steps and
 `docs/adr/0006-containerised-dev-environment-via-devcontainer.md` has the
 reasons. If a container refuses to start naming an SSH path, the comments in
-`docker-compose.yml` explain the fix.
+`docker-compose.yml` explain the fix. `make vagrant-up` does not work on Apple
+silicon, and Ansible provisioning from macOS is untested (see the ADR).
 
 Architecture (amd64/arm64) is never called "platform" in this repository,
 because Platform already means a buildstep image tag (see `GLOSSARY.md`).
