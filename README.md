@@ -159,6 +159,13 @@ Install gem requirements by running the following in the web container:
 
     bundle install
 
+To install them on an Ubuntu or Debian host instead, run `bin/setup`. If
+`bundle install` fails, it lists the build packages that look to be missing,
+for example "Installing rugged 1.5.1 with native extensions" failing with "The
+compiler failed to generate an executable file" on Ubuntu 26.04, where the
+gem's `mkmf.log` ends with `cannot find -l:libjitterentropy.a` and the fix is
+`sudo apt install libjitterentropy3-dev`.
+
 ## Repositories
 
 User-facing:
