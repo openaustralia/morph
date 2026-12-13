@@ -164,8 +164,11 @@ services-up: ## Start MySQL, Redis and Elasticsearch only (SERVICES="redis elast
 	docker compose up --build --wait -d $${SERVICES:-mysql redis elasticsearch}
 down: ## Stop and remove the containers, keeping the data
 	docker compose down --remove-orphans
-status: ## Show each container's health and the host ports it's published on
+status: ## Show each container's health, the host ports it's published on, and where to browse
 	@docker compose ps -a --format 'table {{.Service}}\t{{.Status}}\t{{.Ports}}'
+	@echo; p=$$(docker compose port web 3000 2>/dev/null | sed 's/.*://'); [ -z "$$p" ] || { \
+	echo "Web:   http://morph.localhost:$$p/ (sign in with GitHub; the app's set up in .env, see \"Creating Github Application\" in README.md)"; \
+	echo "Admin: http://morph.localhost:$$p/admin/ (make shell, then bundle exec rake app:promote_to_admin; Sidekiq is at /admin/jobs)"; }
 logs: ## Follow the logs of every container (or SERVICE=web for one)
 	docker compose logs -f $(SERVICE)
 shell: ## Open a shell in the web container, or in a fresh one if it has stopped (e.g. after a failed start)

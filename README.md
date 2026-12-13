@@ -196,8 +196,8 @@ the following, which installs Ruby with mise (preferred) or rbenv, then the gems
 
     make setup
 
-To install them on an Ubuntu or Debian host instead, run `bin/setup`. If
-`bundle install` fails, it lists the build packages that look to be missing,
+On an Ubuntu or Debian host, if `bundle install` fails, `bin/setup` (which
+`make setup` runs) lists the build packages that look to be missing,
 for example "Installing rugged 1.5.1 with native extensions" failing with "The
 compiler failed to generate an executable file" on Ubuntu 26.04, where the
 gem's `mkmf.log` ends with `cannot find -l:libjitterentropy.a` and the fix is
@@ -250,6 +250,7 @@ You will need to add and change a few values manually:
 * Disable "Expire user authorization tokens"
 * Select "Any Account" if you are demoing with a team
 * Add extra callback urls:
+  * http://morph.localhost:3000/users/auth/github/callback  # the address `make status` gives
   * http://0.0.0.0:3000/users/auth/github/callback  # if you click on the url puma lists on start up
   * <forwarding url noted above>/users/auth/github/callback
   * Change the port for the local urls if you are not using the default port 3000 for the rails app
