@@ -115,7 +115,8 @@ make logs         # follow the logs (SERVICE=<name> for one container)
 make shell        # a shell in the app container, or a fresh one if it has stopped
 make down         # stop and remove the containers, keeping the data
 make clean        # also remove built images and dependencies, so the next start rebuilds; keeps the data
-make clobber      # also remove the data, and prune unused Docker images and cache machine-wide
+make clean-data   # also remove this checkout's data, for a worktree you're finished with; other projects are untouched
+make clobber      # also prune unused Docker images and cache machine-wide
 ```
 
 `make up` and `make services-up` return once every service passes its healthcheck. Run `make` for the full list.

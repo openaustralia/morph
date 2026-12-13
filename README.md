@@ -96,7 +96,7 @@ your development database starts empty. To copy the old data across:
     make up
 
 Once it's working, `docker volume rm morph-services_mysql_data morph-services_redis_data morph-services_elasticsearch_data`
-removes the old copies, which `make clobber` doesn't touch.
+removes the old copies, which `make clean-data` and `make clobber` don't touch.
 
 ## Installing Docker
 
@@ -163,8 +163,9 @@ to run Elasticsearch and the other services.
     make services-up
 
 `make up` runs the full Docker environment, `make status` shows what's running and on which ports, `make down`
-stops it and keeps the data, `make clean` also forces a rebuild, and `make clobber` removes the data too and prunes
-unused Docker images and build cache machine-wide. That prune also removes the scraper images and, when unused, the
+stops it and keeps the data, `make clean` also forces a rebuild, `make clean-data` also deletes this checkout's
+MySQL, Elasticsearch and Redis data (for a worktree you've finished with) and leaves other projects alone, and
+`make clobber` does that and then prunes unused Docker images and build cache machine-wide. That prune also removes the scraper images and, when unused, the
 `morph` network; `make dev-scraper-images` and `make dev-scraper-network` recreate them.
 
 To get a bash shell in the running web container if you are using the full docker environment:

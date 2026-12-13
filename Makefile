@@ -3,7 +3,7 @@
         roles setup services-up up down status logs shell \
 	staging-deploy staging-provision \
         share-web test vagrant-plugins venv \
-	all-tests console clobber \
+	all-tests console clean-data clobber \
 	dev-scraper-images dev-scraper-network ssh-known-hosts
 VENV := .venv/bin
 SHELL := /bin/bash
@@ -199,10 +199,13 @@ clean: ## Remove containers, built images (VS Code's too), gems, venv, installed
 	[ -f provisioning/requirements.yml ] && $(VENV)/ansible-galaxy remove -r provisioning/requirements.yml -p provisioning/roles || true
 	rm -rf .venv provisioning/.roles-installed tmp/cache
 	rm -f log/*.log
+# For a checkout you're finished with, or whose databases you want to start again. Touches only this project,
+# and not the scraper data in db/scrapers, which isn't a volume.
+clean-data: clean ## Also remove this checkout's data (MySQL, Elasticsearch, Redis), leaving other projects alone
+	docker compose down --volumes
 # Reaches past this checkout, for after switching branches or changing dependencies. Other projects lose only
 # download and build time, as volumes (where their databases live) are never pruned.
-clobber: clean ## Also remove the data, then all stopped containers, unused images and build cache machine-wide
-	docker compose down --volumes
+clobber: clean-data ## Also remove all stopped containers, unused images and build cache machine-wide
 	@echo "Pruning stopped containers, unused images and build cache from ALL projects (volumes are kept)"
 	docker system prune --all --force
 	@echo "Run make dev-scraper-images dev-scraper-network again before running scrapers or the docker specs"
