@@ -4,6 +4,7 @@
 	staging-deploy staging-provision \
         share-web test vagrant-plugins venv \
 	all-tests console clean-data clobber \
+	typecheck generate-rbi clobber-rbi clean-rbi \
 	dev-scraper-images dev-scraper-network ssh-known-hosts
 VENV := .venv/bin
 SHELL := /bin/bash
@@ -185,6 +186,20 @@ lint: ## Run RuboCop and haml-lint as CI does (ARGS=<paths> for RuboCop on just 
 	@$(call in_web,$(if $(ARGS),bundle exec rubocop $(ARGS),bash -c 'bundle exec rubocop && bundle exec haml-lint'))
 console: ## Open a Rails console in the web container
 	@$(call in_web,bin/rails console)
+typecheck: ## Run Sorbet (not yet a CI check, so it may report errors that predate your change)
+	@$(call in_web,bundle exec srb tc)
+# Tapioca loads the app and checks its migrations, so the database is prepared first (a fresh worktree has none).
+generate-rbi: ## Regenerate the Sorbet RBIs for gems, then for Rails DSLs
+	@$(call in_web,bin/rails db:prepare)
+	@$(call in_web,bin/tapioca gem)
+	@$(call in_web,bin/tapioca dsl)
+clobber-rbi: ## Delete every generated RBI (sorbet/rbi/gems and dsl), keeping the hand-written ones, to force regeneration
+	@rm -rf sorbet/rbi/gems sorbet/rbi/dsl
+clean-rbi: ## Delete only the gem RBIs (sorbet/rbi/gems) for versions not in Gemfile.lock (PREVIEW=1 to only list them)
+	@for f in sorbet/rbi/gems/*.rbi; do \
+	  b=$$(basename "$$f" .rbi); n=$${b%%@*}; v=$${b#*@}; v=$${v%%-*}; \
+	  grep -Eq "^    $$n \($$v[-)]" Gemfile.lock || $(if $(PREVIEW),echo,rm -v) "$$f"; \
+	done
 
 # Everything this checkout built, so the next `make up` rebuilds from scratch. The data is kept.
 # VS Code's dev container builds its own images on top of compose's. Only this project's containers say which
