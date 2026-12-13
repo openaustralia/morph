@@ -4,5 +4,7 @@
 Rails.application.config.filter_parameters += [
   :passw, :secret, :token, :_key, :crypt, :salt, :certificate, :otp, :ssn,
   # Postal's delivery webhooks carry recipient addresses and the receiving server's reply (see PostalController)
-  /\Apayload\z/
+  /\Apayload\z/,
+  # The API key as a query param (:_key only matches api_key)
+  /\Akey\z/
 ]
