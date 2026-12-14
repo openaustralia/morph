@@ -56,7 +56,7 @@ coverage
 db/backups
 
 # local override of docker compose config
-/docker-compose.override.yml
+/compose.override.yaml
 
 # Provisioning artifacts
 docker_images/morph-mitmdump/mitmproxy/mitmproxy-dhparam.pem

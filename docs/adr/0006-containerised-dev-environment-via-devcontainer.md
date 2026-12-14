@@ -3,7 +3,7 @@
 Status: accepted
 
 Development and Capistrano deployment on macOS happen inside the
-containerised dev environment (the compose stack behind `make docker-up`,
+containerised dev environment (the compose stack behind `make up`,
 wrapped by the devcontainer in `.devcontainer/`), with the Ruby containers
 built as linux/amd64 and run under Rosetta on Apple silicon. Native macOS
 development is unsupported, because it is currently impossible: `Gemfile.lock`
@@ -13,8 +13,8 @@ so bundler cannot resolve the bundle on any current macOS at all. Sorbet also
 has no Linux ARM64 build ([sorbet/sorbet#4119](https://github.com/sorbet/sorbet/issues/4119)),
 which is why the containers are amd64 rather than arm64.
 
-The devcontainer wraps the existing `docker-compose.yml` plus
-`docker_images/persistent_services.yaml` rather than defining its own image,
+The devcontainer wraps the same compose stack as `make up`
+(`.devcontainer/compose.yaml`) rather than defining its own image,
 so there is one definition of the Ruby environment. It forwards the host's
 SSH agent, which is what lets `bundle exec cap staging deploy` and
 `bundle exec cap production deploy` run from inside the container without

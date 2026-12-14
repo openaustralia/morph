@@ -20,8 +20,8 @@ You can force the test to be excluded by setting
 
     DONT_RUN_GITHUB_TESTS=1
 
-For convenience, use the following command to run the quick tests first to see if something obviously broke, then run
-the full suite:
+`make test` runs what CI runs, and `make all-tests` runs everything, both in the web container. See "Running the
+tests" in `AGENTS.md`.
 
     make test
 

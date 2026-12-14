@@ -94,31 +94,75 @@ not build output. Do not clean it out to fix a problem.
 
 ## Setting up
 
-Copy the three example files before anything else, because none of them are in
-git and Rails will not boot without the first one:
+`bin/setup` copies `config/database.yml` and `.env` from their examples when they're missing, and both `make setup`
+and the `web` container run it. Rails will not boot without them. Only Vagrant provisioning needs a manual copy:
 
 ```sh
-cp config/database.yml.example config/database.yml
-cp env-example .env
 cp env-staging-example .env.vagrant   # only if provisioning vagrant
 ```
 
-Services (MySQL, Redis, Elasticsearch) run in Docker:
+### Docker development environment
 
-```sh
-make services-up      # SERVICES="redis elasticsearch" to skip MySQL
-make services-down
-make services-status
+One stack, defined in `.devcontainer/compose.yaml`, serves every way of working: `make`, plain `docker compose`
+(through the root `compose.yaml`), and the dev container in VS Code, RubyMine, Codespaces or
+`devcontainer up --workspace-folder .`. They all share the same containers and data.
+
+```
+make up           # everything, including the app at http://localhost:3000, once it's ready
+make services-up  # MySQL, Redis and Elasticsearch, for running the app on the host
+make status       # each container's health and host ports
+make logs         # follow the logs (SERVICE=<name> for one container)
+make shell        # a shell in the app container, or a fresh one if it has stopped
+make down         # stop and remove the containers, keeping the data
+make clean        # also remove built images and dependencies, so the next start rebuilds; keeps the data
+make clean-data   # also remove this checkout's data, for a worktree you're finished with; other projects are untouched
+make clobber      # also prune unused Docker images and cache machine-wide
 ```
 
-Then install the gems, create the schema, and start the app:
+`make up` and `make services-up` return once every service passes its healthcheck. Run `make` for the full list.
+A start that takes longer than `START_LIMIT` (in `.devcontainer/compose.yaml`) counts as failed, and stops loudly on purpose;
+see "If the app won't start" in the README.
+
+The `web`, `worker` and `faye` containers are the "containerised dev environment" the rest of this file refers to;
+`bin/docker-entrypoint` creates and migrates the database before Rails starts. `.env` (copied from `env-example`) is
+also where `MYSQL_ROOT_PASSWORD` and `MITMPROXY_SECRET` live. The Ruby containers pin `DB_PORT` to 3306 for
+themselves, so a host value in `.env` doesn't leak in through dotenv. CI starts just the backing services with
+`make ci-services-up`, from `.devcontainer/services.yaml`.
+
+#### Port clashes
+
+| Variable             | Default | Publishes                                                                          |
+|----------------------|---------|------------------------------------------------------------------------------------|
+| `WEB_PORT`           | 3000    | the `web` container                                                                |
+| `DB_PORT`            | 3306    | MySQL. Read via `config/database.yml.example`, so recopy an older `database.yml`   |
+| `REDIS_PORT`         | 6379    | Redis. Set `REDIS_URL` to match when running on the host                           |
+| `ELASTICSEARCH_PORT` | 9200    | Elasticsearch. Set `ELASTICSEARCH_URL` to match when running on the host           |
+
+Keep `WEB_PORT` between 3000 and 3005: 3000 for the main checkout, then the next free one for each worktree.
+GitHub App callback URLs can't wildcard the port and are limited to 10, so each port in that range is listed on the
+development app, and sign-in from any other port fails.
+
+Put overrides in `.env` at the repo root, which is gitignored, with different values in each worktree. Compose reads
+it however you start the stack. Containers and data are named `morph` (`name:` in `compose.yaml`), so a second checkout of
+this repo, such as a worktree, shares them unless its `.env` also sets its own `COMPOSE_PROJECT_NAME`. For
+host-side commands to see the same values, put `dotenv` in a gitignored `.envrc` if you use direnv, or
+run `set -a; . ./.env; set +a`. Services you rarely need from the host get a random port, which `make status` shows.
+To see what holds a port, use `ss -ltnp | grep 3306` (Linux) or `lsof -iTCP:3306 -sTCP:LISTEN` (macOS); a database
+server installed on the host is the usual culprit.
+
+Then install Ruby and the gems, create the schema, and start the app:
 
 ```sh
-bundle install
-bundle exec dotenv rake db:setup
+make setup                              # starts the services, then Ruby (mise or rbenv), gems, config and database
 bundle exec dotenv foreman start        # http://127.0.0.1:3000
 bundle exec rake app:promote_to_admin   # gives your account access to /admin
 ```
+
+`make setup` uses `bin/setup-ruby` to install the Ruby in `.ruby-version` with mise (preferred, which reads it through
+`mise.toml`) or rbenv, then runs `bin/setup --skip-server`. Ruby 3.0 doesn't build with GCC 15 or later, so
+`bin/setup-ruby` retries with an older `gcc-N` if one is installed. It's safe to rerun. Without `--skip-server`,
+`bin/setup` ends by running `foreman start`. The `web` container runs `bin/setup --skip-server --keep-logs` as it
+starts, so `bin/setup` mustn't depend on mise or rbenv; `--keep-logs` keeps `log/` and `tmp/cache` across restarts.
 
 The `dotenv` prefix is load bearing, because without it the process does not see
 `.env`. `foreman` starts the `web`, `worker` and `faye` processes in `Procfile`
@@ -127,10 +171,9 @@ or live log streaming.
 
 Those commands, and every other command in this file, run on the host. The
 alternative is the containerised dev environment including the Ruby containers:
-either `make docker-up`, or the devcontainer in `.devcontainer/` which wraps
-the same compose files (attach with "Reopen in Container" or
-`make devcontainer-up` / `make devcontainer-shell`). With that running, get a
-shell in the web container with `docker compose exec web bash -i`. On macOS
+`make up`, or the same stack as a dev container (see "Docker development
+environment" above). With that running, get a shell in the web container with
+`make shell`. On macOS
 the containerised environment is the only supported route (see the Apple
 Silicon section below and ADR 0006).
 
@@ -139,33 +182,40 @@ the `GITHUB_APP_*` values in `.env`. The private key it tells you to save to
 `config/morph-github-app.private-key.pem` is what gates the GitHub-integration
 specs, so tests behave differently depending on whether you did that step.
 
+A new checkout or worktree gets those values as `env-example`'s placeholders
+(`xxxx...`), so sign-in fails with a 404 from GitHub. Before starting the app
+or running the GitHub specs, check they're set. If they're not, ask the human
+to copy the `GITHUB_APP_*` lines and the private key from their main checkout,
+and to add the worktree's callback URL to the app (README, "In a second
+checkout or worktree"). Don't print the values while checking.
+
 ## Running the tests
 
-There are three test profiles, and which one you want depends on what you are
-about to claim (`make help` lists the rest of the targets):
+The specs run in the web container, using the running one or a fresh one if the stack is stopped (`make help` lists
+the rest of the targets):
 
 ```sh
-make quick-tests   # excludes docker and GitHub specs. Fast feedback.
-make ci-tests      # same exclusions as GitHub Actions. Run before taking a PR out of draft.
-make all-tests     # everything, including the slow Docker integration specs.
+make test          # what CI runs. Run before taking a PR out of draft.
+make all-tests     # (SLOW) everything, including the Docker integration specs.
+make lint          # RuboCop and haml-lint, as CI runs them.
+make console       # a Rails console.
 ```
+
+Both test targets reset the test database first, so they work on a fresh stack, and take `ARGS=` to narrow them,
+e.g. `make test ARGS=spec/models/scraper_spec.rb:42`. The Docker specs need `make dev-scraper-images
+dev-scraper-network` first, and a web image built with the host's docker group: `make up` passes it on native Linux
+(`DOCKER_GID`), so after changing it, `make up` again to rebuild.
 
 `spec/spec_helper.rb` excludes `:docker` and `:github` specs by itself when
 `docker info` fails or the GitHub App private key
-(`config/morph-github-app.private-key.pem`) is missing, so a profile can run
+(`config/morph-github-app.private-key.pem`) is missing, so a run can include
 fewer specs than its name suggests. `RUN_SLOW_TESTS=1` opts in to `:slow`
-specs, and `make rspec` sets none of these variables.
+specs.
 
 CI runs `bundle exec rspec spec -fd` with `DONT_RUN_DOCKER_TESTS=1
-RUN_SLOW_TESTS=1 DONT_RUN_GITHUB_TESTS=1`. A green `make quick-tests` does not
-mean CI will pass.
-
-To run one file or one example:
-
-```sh
-bundle exec rspec spec/models/scraper_spec.rb
-bundle exec rspec spec/models/scraper_spec.rb -e "some description"
-```
+RUN_SLOW_TESTS=1 DONT_RUN_GITHUB_TESTS=1`, the same variables `make test` sets.
+`bin/rspec` on its own, in `make shell`, sets none of them, so a green run there
+does not mean CI will pass.
 
 ### Coverage thresholds are set per profile
 
@@ -174,10 +224,10 @@ profile. If you add or remove code and coverage moves, the run fails on the
 threshold rather than on a spec, and you have to update the matching number by
 hand. Update only the one for the profile you actually ran, and say in the pull
 request why it moved. `make all-tests` without the GitHub App private key is
-silently held to the `ci-tests` threshold.
+silently held to the `make test` threshold.
 
-Thresholds are skipped when you pass specific spec files or `--example`, so a
-passing single-file run tells you nothing about coverage.
+Thresholds are skipped when you pass specific spec files (in `ARGS=` too) or
+`--example`, so a passing single-file run tells you nothing about coverage.
 
 ### VCR, WebMock and Docker do not mix
 
@@ -196,7 +246,7 @@ silently rather than loudly:
 
 ## Linting and type checking
 
-Both linters gate CI, and `make lint` runs both:
+Both linters gate CI, and `make lint` runs both in the web container:
 
 ```sh
 bundle exec rubocop
@@ -213,11 +263,18 @@ is enabled in `.rubocop.yml`, so new Ruby files under `app/` and `lib/` need
 `# frozen_string_literal: true`.
 
 After changing any gem version, regenerate the RBI files, as the Gemfile's own
-header says:
+header says. These run in the web container:
 
 ```sh
-bundle exec tapioca gem
+make generate-rbi  # tapioca gem, then tapioca dsl
+make clean-rbi     # delete gem RBIs for versions no longer in Gemfile.lock (PREVIEW=1 lists them), which tapioca leaves behind
+make clobber-rbi   # delete every generated RBI in sorbet/rbi/gems and dsl, so the next generate-rbi rebuilds them all
+make typecheck     # srb tc
 ```
+
+The hand-written RBIs at the top of `sorbet/rbi/` are left alone by both
+clean targets. CI doesn't run Sorbet, and `make typecheck` currently reports
+errors that predate it, so it's for checking your own change rather than a gate.
 
 Schema annotations are regenerated by annotaterb, which hooks into the `db:`
 rake tasks in development unless `ANNOTATERB_SKIP_ON_DB_TASKS` is set (see
@@ -247,19 +304,15 @@ Check for security updates with `bundle exec ruby-audit` and
 ## Apple Silicon
 
 Native macOS development is unsupported. Use the containerised dev environment
-(`make docker-up` or the devcontainer). `README.md` ("Developing on macOS
+(`make up` or the devcontainer). `README.md` ("Developing on macOS
 (Apple silicon)") has the setup steps and
 `docs/adr/0006-containerised-dev-environment-via-devcontainer.md` has the
 reasons. If a container refuses to start naming an SSH path, the comments in
-`docker-compose.yml` explain the fix. `make vagrant-up` does not work on Apple
+`.devcontainer/compose.yaml` explain the fix. `make vagrant-up` does not work on Apple
 silicon, and Ansible provisioning from macOS is untested (see the ADR).
 
 Architecture (amd64/arm64) is never called "platform" in this repository,
 because Platform already means a buildstep image tag (see `GLOSSARY.md`).
-
-`make docker-clean` runs `docker system prune -af --volumes`, which destroys
-the MySQL and Elasticsearch volumes as well as the images. Use `make
-services-down` unless you actually mean to lose the databases.
 
 ## Contributing
 

@@ -1,9 +1,12 @@
+# The development stack, shared by `make`, plain `docker compose` (via ../compose.yaml) and the dev container.
+# See "Docker development environment" in AGENTS.md.
 include:
-  - docker_images/services.yaml
+  - services.yaml
 
 x-ruby-service: &ruby-service
   build:
-    context: .
+    context: ..
+    dockerfile: .devcontainer/Dockerfile
     args:
       UID: ${UID:-1000}
       GID: ${GID:-1000}
@@ -15,13 +18,13 @@ x-ruby-service: &ruby-service
   # is switched on in Docker Desktop.
   platform: linux/amd64
   volumes:
-    - .:/app
+    - ..:/app
     - gem_cache:/usr/local/bundle/gems
     - /var/run/docker.sock:/var/run/docker.sock
     # Capistrano (net-ssh) authenticates through the host's SSH agent, so
     # deploys run from the container without copying keys into it. Docker
-    # Desktop bridges the host agent to this fixed path; on native Linux set
-    # SSH_AGENT_SOCK=$SSH_AUTH_SOCK instead. The socket arrives root-owned, so
+    # Desktop bridges the host agent to this fixed path; on native Linux
+    # `make up` passes $SSH_AUTH_SOCK, otherwise set SSH_AGENT_SOCK to it. The socket arrives root-owned, so
     # bin/docker-entrypoint hands it to deploy.
     #
     # Both SSH mounts turn create_host_path off, and so are spelled long-hand.
@@ -37,7 +40,7 @@ x-ruby-service: &ruby-service
     # Without this net-ssh silently trusts whatever key a host first presents
     # (its default is accept-new), which would drop the pinning you already
     # have on the host. Mounted read-write so new hosts still get appended.
-    # `make docker-up` and the devcontainer create the file first if the host
+    # `make up` and the devcontainer create the file first if the host
     # has never used ssh, so this only bites when driving compose by hand.
     - type: bind
       source: ${HOME}/.ssh/known_hosts
@@ -45,16 +48,19 @@ x-ruby-service: &ruby-service
       bind:
         create_host_path: false
   environment:
+    START_LIMIT: &start_limit ${START_LIMIT:-5m} # how long startup may take before it counts as failed; see "If the app won't start" in the README
     DISABLE_SPRING: "1"
     # Set here rather than in the entrypoint so that exec'd shells
-    # (make devcontainer-shell) get it too, not just the container's main process.
+    # (make shell) get it too, not just the container's main process.
     SSH_AUTH_SOCK: "/tmp/ssh-agent.sock"
     ELASTICSEARCH_URL: "http://elasticsearch:9200"
     # FIXME: Pass url for mitmdump2
     MYSQL_HOST: "mysql"
+    # Pinned so a host-side DB_PORT in .env (loaded by dotenv in here too) can't point Rails at the wrong port.
+    DB_PORT: "3306"
     MYSQL_USER: "root"
     REDIS_URL: "redis://redis:6379"
-    MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?MYSQL_ROOT_PASSWORD must be set, preferably in the .env file}
+    MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-testrootpass} # same default as services.yaml and env-example
   networks:
     - network
 
@@ -63,7 +69,7 @@ services:
     <<: *ruby-service 
     ports:
       # Always expose on host! (use override to expose anything else)
-      - "3000:3000"
+      - "${WEB_PORT:-3000}:3000"
     depends_on:
       elasticsearch:
         condition: service_healthy
@@ -76,7 +82,12 @@ services:
 
     tty: true
     #    command: "bin/dev"
+    # bin/docker-entrypoint creates and migrates the database before Rails starts.
     command: bin/rails server -p 3000 -b '0.0.0.0'
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "-o", "/dev/null", "http://localhost:3000/"]
+      interval: 5s
+      start_period: *start_limit
 
   worker:
     <<: *ruby-service
@@ -102,8 +113,7 @@ services:
         condition: service_started  # avoid race condition on bundle install
     command: bundle exec dotenv rackup sync.ru -E production
 
-  # NOTE - copy docker-compose.override.yml-example to docker-compose.override.yml if you want
-  # fixed rather than random ports on the host for services below
+  # NOTE - copy compose.override.yaml-example to compose.override.yaml (in the repo root) to customise further
 
 #  mailcatcher:
 #    build:
@@ -126,7 +136,7 @@ services:
     network_mode: host
     environment:
       MORPH_URL: http://web:3000
-      MITMPROXY_SECRET: ${MITMPROXY_SECRET:?MITMPROXY_SECRET must be set, preferably in the .env file}
+      MITMPROXY_SECRET: ${MITMPROXY_SECRET:-xxxxxxxxxxxxxxxxxxxxxxxxxxx} # env-example's and CI's development value
     healthcheck:
       test: ["CMD-SHELL", "curl -f http://localhost:8080 || exit 1"]
       start_period: 2s

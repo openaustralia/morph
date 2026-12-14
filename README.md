@@ -44,7 +44,7 @@ Read the [provisioning README](provisioning/README.md) for further details.
 
 ## To run style and coding checks
 
-    bundle exec rubocop
+    make lint     # RuboCop and haml-lint, as CI runs them
 
 ## To check for security updates
 
@@ -58,13 +58,45 @@ for the main branch, taking note of when the last check was run, **or** run manu
 
 Docker compose is used to provide redis, elasticsearch and mysql services as required for dev and CI
 (use SERVICES to specify which services to start if you don't want them all).
-You can customise the docker compose setup by copying `docker-compose.override.yml-example`
-to `docker-compose.override.yml`.
+You can customise the docker compose setup by copying `compose.override.yaml-example`
+to `compose.override.yaml`. If a port is already in use, or you run more than one worktree at once, see
+[Port clashes](AGENTS.md#port-clashes) in AGENTS.md for the variables that move each one.
 
 vagrant is used to provide a local staging environment to test ansible provisioning and capistrano app deployment.
 
 If you don't want to set up ruby on your local host and/or have a different enough docker / mysql / redis version
 then `cd /vagrant` within a `vagrant ssh` session to work on the files mapped in from the project root.
+
+### If the app won't start
+
+Startup fails loudly on purpose, so a broken setup gets noticed instead of hiding behind a container that looks fine.
+If setup fails, or takes longer than `START_LIMIT` (5 minutes here, set in `.devcontainer/compose.yaml`), the `web`
+container stops, `make up` reports the failure, and the dev container shows an error instead of opening.
+
+To fix it:
+
+1. `make status` shows which container stopped, and `make logs SERVICE=web` shows why.
+2. `make shell` opens a shell in a fresh `web` container even when it has stopped, so you can rerun the setup by hand
+   and fix the problem.
+3. `make up`, or reopen the dev container, to start again.
+
+On a slow machine, a longer limit can go in `.env`, for example `START_LIMIT=20m`.
+
+### Data from the old setup
+
+The old `make services-up` kept its data in volumes named `morph-services_*`, which the new stack doesn't use, so
+your development database starts empty. To copy the old data across:
+
+    make down
+    p=$(docker compose config | sed -n 's/^name: //p')
+    for d in mysql redis elasticsearch; do
+      docker volume rm "${p}_${d}_data"
+      docker run --rm -v "morph-services_${d}_data:/from:ro" -v "${p}_${d}_data:/to" alpine cp -a /from/. /to/
+    done
+    make up
+
+Once it's working, `docker volume rm morph-services_mysql_data morph-services_redis_data morph-services_elasticsearch_data`
+removes the old copies, which `make clean-data` and `make clobber` don't touch.
 
 ## Installing Docker
 
@@ -85,16 +117,16 @@ containers as linux/amd64 under Rosetta.
 
 1. Install [Docker Desktop](https://docs.docker.com/desktop/) and switch on
    "Use Rosetta for x86/amd64 emulation on Apple Silicon" in its settings.
-2. Do the initial configuration below (`config/database.yml`, `.env`).
+2. Optionally, adjust the initial configuration below. The containers create it if it's missing.
 3. Open the repository in the devcontainer, either with "Reopen in Container"
    in an editor that supports devcontainers, or from a terminal with the
    [devcontainer CLI](https://github.com/devcontainers/cli):
 
-       make devcontainer-up
-       make devcontainer-shell
+       devcontainer up --workspace-folder .
+       make shell
 
 This starts the `web`, `worker` and `faye` containers plus MySQL, Redis and
-Elasticsearch with persistent volumes (the same stack as `make docker-up`),
+Elasticsearch with persistent volumes (the same stack as `make up`),
 with the Rails server on http://localhost:3000.
 
 Your local SSH agent is forwarded into the container, so Capistrano
@@ -130,9 +162,11 @@ to run Elasticsearch and the other services.
 
     make services-up
 
-To stop the services use
-
-    make services-down
+`make up` runs the full Docker environment, `make status` shows what's running and on which ports, `make down`
+stops it and keeps the data, `make clean` also forces a rebuild, `make clean-data` also deletes this checkout's
+MySQL, Elasticsearch and Redis data (for a worktree you've finished with) and leaves other projects alone, and
+`make clobber` does that and then prunes unused Docker images and build cache machine-wide. That prune also removes the scraper images and, when unused, the
+`morph` network; `make dev-scraper-images` and `make dev-scraper-network` recreate them.
 
 To get a bash shell in the running web container if you are using the full docker environment:
 
@@ -143,6 +177,9 @@ To run commands in a temporary container rather than the currently running conta
     docker compose run web --rm -it bash -i
 
 ## Initial configuration of morph development environment
+
+`bin/setup` (which the `web` container runs as it starts) copies `config/database.yml` and `.env` from their examples
+if they're missing. Run it, or copy them yourself, before running Rails on the host:
 
     cp config/database.yml.example config/database.yml
     cp env-example .env
@@ -155,12 +192,13 @@ Edit
 * `.env.staging` with staging environment settings that differ from `.env`
 * `.env.vagrant` with settings for provisioning vagrant that differ from `.env`
 
-Install gem requirements by running the following in the web container:
+The `web` container installs the gems and prepares the database as it starts. To run Rails on the host instead, run
+the following, which installs Ruby with mise (preferred) or rbenv, then the gems, and prepares the database:
 
-    bundle install
+    make setup
 
-To install them on an Ubuntu or Debian host instead, run `bin/setup`. If
-`bundle install` fails, it lists the build packages that look to be missing,
+On an Ubuntu or Debian host, if `bundle install` fails, `bin/setup` (which
+`make setup` runs) lists the build packages that look to be missing,
 for example "Installing rugged 1.5.1 with native extensions" failing with "The
 compiler failed to generate an executable file" on Ubuntu 26.04, where the
 gem's `mkmf.log` ends with `cannot find -l:libjitterentropy.a` and the fix is
@@ -212,10 +250,13 @@ You will need to add and change a few values manually:
 
 * Disable "Expire user authorization tokens"
 * Select "Any Account" if you are demoing with a team
-* Add extra callback urls:
+* Add extra callback urls (GitHub allows 10 in all, and port wildcards aren't allowed):
+  * http://morph.localhost:3000/users/auth/github/callback through to
+    http://morph.localhost:3005/users/auth/github/callback, one for each `WEB_PORT` a checkout or worktree may use
+    (the address `make status` gives)
   * http://0.0.0.0:3000/users/auth/github/callback  # if you click on the url puma lists on start up
   * <forwarding url noted above>/users/auth/github/callback
-  * Change the port for the local urls if you are not using the default port 3000 for the rails app
+  * These use `http`, not `https`, as the development server doesn't serve TLS
 * Add an image - you can use the standard logo at `app/assets/images/logo.png` (you can add this after the app is
   created)
 * If the webhooks are active and being used in production (currently not the case) then you'll also need to:
@@ -251,9 +292,17 @@ You may have to add write perms to this file first using
 `chmod +w /var/www/shared/config/morph-github-app.private-key.pem`,
 if the staging server is a clone of production as otherwise you won't be able to update it.
 
-Now setup the databases:
+#### In a second checkout or worktree
 
-    bundle exec dotenv rake db:setup
+`bin/setup` gives a new checkout a `.env` copied from `env-example`, so its `GITHUB_APP_*` values are placeholders
+and signing in fails with a 404 from GitHub (the URL shows `client_id=xxxxxxxxxxxxxxxxxxxx`). Copy the
+`GITHUB_APP_*` lines from your main checkout's `.env`, and its `config/morph-github-app.private-key.pem`, then
+`make up` again so Rails picks them up. Give each checkout a `WEB_PORT` from 3000 to 3005, which the app's
+callback URLs cover (see "Creating Github Application").
+
+Now set up the databases, unless the `web` container or `make setup` already has:
+
+    make setup
 
 Now you can start the server
 
@@ -269,7 +318,8 @@ access this, run the following to give your account admin rights:
 
 ## Testing
 
-See [TESTING.md](TESTING.md) for automated and manual testing instructions.
+`make test` runs the specs CI runs, in the web container. See [TESTING.md](TESTING.md) for automated and manual
+testing instructions.
 
 ### Guard Livereload
 

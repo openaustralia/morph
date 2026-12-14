@@ -11,6 +11,7 @@ describe Morph::GithubAppInstallation, :github_integration do
   before do
     skip "DONT_RUN_GITHUB_TESTS is set" if ENV["DONT_RUN_GITHUB_TESTS"]
     skip "GITHUB_APP_INSTALLED_BY not set" if installed_bv.nil?
+    skip "GitHub app private key missing" unless File.exist?(Morph::GithubAppInstallation::MORPH_GITHUB_APP_PRIVATE_KEY_PATH)
   end
 
   describe "#installed?" do
