@@ -138,6 +138,10 @@ themselves, so a host value in `.env` doesn't leak in through dotenv. CI starts 
 | `REDIS_PORT`         | 6379    | Redis. Set `REDIS_URL` to match when running on the host                           |
 | `ELASTICSEARCH_PORT` | 9200    | Elasticsearch. Set `ELASTICSEARCH_URL` to match when running on the host           |
 
+Keep `WEB_PORT` between 3000 and 3005: 3000 for the main checkout, then the next free one for each worktree.
+GitHub App callback URLs can't wildcard the port and are limited to 10, so each port in that range is listed on the
+development app, and sign-in from any other port fails.
+
 Put overrides in `.env` at the repo root, which is gitignored, with different values in each worktree. Compose reads
 it however you start the stack. Containers and data are named `morph` (`name:` in `compose.yaml`), so a second checkout of
 this repo, such as a worktree, shares them unless its `.env` also sets its own `COMPOSE_PROJECT_NAME`. For
@@ -177,6 +181,13 @@ Silicon section below and ADR 0006).
 the `GITHUB_APP_*` values in `.env`. The private key it tells you to save to
 `config/morph-github-app.private-key.pem` is what gates the GitHub-integration
 specs, so tests behave differently depending on whether you did that step.
+
+A new checkout or worktree gets those values as `env-example`'s placeholders
+(`xxxx...`), so sign-in fails with a 404 from GitHub. Before starting the app
+or running the GitHub specs, check they're set. If they're not, ask the human
+to copy the `GITHUB_APP_*` lines and the private key from their main checkout,
+and to add the worktree's callback URL to the app (README, "In a second
+checkout or worktree"). Don't print the values while checking.
 
 ## Running the tests
 

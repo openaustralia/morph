@@ -250,11 +250,13 @@ You will need to add and change a few values manually:
 
 * Disable "Expire user authorization tokens"
 * Select "Any Account" if you are demoing with a team
-* Add extra callback urls:
-  * http://morph.localhost:3000/users/auth/github/callback  # the address `make status` gives
+* Add extra callback urls (GitHub allows 10 in all, and port wildcards aren't allowed):
+  * http://morph.localhost:3000/users/auth/github/callback through to
+    http://morph.localhost:3005/users/auth/github/callback, one for each `WEB_PORT` a checkout or worktree may use
+    (the address `make status` gives)
   * http://0.0.0.0:3000/users/auth/github/callback  # if you click on the url puma lists on start up
   * <forwarding url noted above>/users/auth/github/callback
-  * Change the port for the local urls if you are not using the default port 3000 for the rails app
+  * These use `http`, not `https`, as the development server doesn't serve TLS
 * Add an image - you can use the standard logo at `app/assets/images/logo.png` (you can add this after the app is
   created)
 * If the webhooks are active and being used in production (currently not the case) then you'll also need to:
@@ -289,6 +291,14 @@ And it should have permission 0600 and be owned by deploy user.
 You may have to add write perms to this file first using
 `chmod +w /var/www/shared/config/morph-github-app.private-key.pem`,
 if the staging server is a clone of production as otherwise you won't be able to update it.
+
+#### In a second checkout or worktree
+
+`bin/setup` gives a new checkout a `.env` copied from `env-example`, so its `GITHUB_APP_*` values are placeholders
+and signing in fails with a 404 from GitHub (the URL shows `client_id=xxxxxxxxxxxxxxxxxxxx`). Copy the
+`GITHUB_APP_*` lines from your main checkout's `.env`, and its `config/morph-github-app.private-key.pem`, then
+`make up` again so Rails picks them up. Give each checkout a `WEB_PORT` from 3000 to 3005, which the app's
+callback URLs cover (see "Creating Github Application").
 
 Now set up the databases, unless the `web` container or `make setup` already has:
 
