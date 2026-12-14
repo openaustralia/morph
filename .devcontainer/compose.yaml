@@ -58,6 +58,8 @@ x-ruby-service: &ruby-service
     MYSQL_HOST: "mysql"
     # Pinned so a host-side DB_PORT in .env (loaded by dotenv in here too) can't point Rails at the wrong port.
     DB_PORT: "3306"
+    # The host port web is published on, from .env or the shell, so Rails names the site after it.
+    WEB_PORT: ${WEB_PORT:-3000}
     MYSQL_USER: "root"
     REDIS_URL: "redis://redis:6379"
     MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-testrootpass} # same default as services.yaml and env-example
