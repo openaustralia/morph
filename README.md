@@ -98,6 +98,9 @@ your development database starts empty. To copy the old data across:
 Once it's working, `docker volume rm morph-services_mysql_data morph-services_redis_data morph-services_elasticsearch_data`
 removes the old copies, which `make clean-data` and `make clobber` don't touch.
 
+Compose now reads local changes from `compose.override.yaml` only, so rename an old `docker-compose.override.yml`
+to that, or it's ignored.
+
 ## Installing Docker
 
 Install either a supported version of [Docker Engine](https://docs.docker.com/engine/install/)
