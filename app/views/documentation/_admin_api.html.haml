@@ -1,0 +1,47 @@
+%h2 Scraper status API (admins only)
+
+%p
+  Admins can read scraper and run status as JSON. Only you can see this section, and only an admin's API key
+  works with these calls. Pass the key in an
+  %code X-API-Key
+  header, or as
+  %code ?key=
+  as for the data API.
+
+%h3 All of an owner's scrapers
+
+%pre
+  %code
+    GET #{api_owner_scrapers_url(owner_id: 'OWNER').sub('OWNER', '[owner]')}
+
+%p
+  Each scraper with its latest run, sorted by name, 100 to a page.
+  %code page
+  picks the page and
+  %code count
+  sets how many to a page (up to 100).
+  %code scraper_count
+  and
+  %code page_count
+  give the totals.
+
+%h3 One scraper
+
+%pre
+  %code
+    GET #{api_scraper_url(id: 'OWNER/NAME').sub('OWNER/NAME', '[scraper]')}
+
+%p
+  The scraper, its last finished run, and its tables and columns.
+  %code last_log_lines
+  adds the last lines of that run's log (up to 1000), and
+  %code streams
+  limits them to a comma-separated list of streams (for example
+  = succeed ")." do
+    %code stdout,stderr
+
+%h3 Example
+
+%pre
+  %code
+    curl -H "X-API-Key: #{current_user.api_key}" "#{api_scraper_url(id: scraper.full_name)}?last_log_lines=20"
