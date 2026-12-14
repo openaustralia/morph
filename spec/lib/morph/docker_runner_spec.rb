@@ -108,26 +108,27 @@ describe Morph::DockerRunner do
       expect(docker_output.last).to eq [:stdout, "1: Example Domain\n"]
     end
 
-    # FIXME: test python when we add heroku-24 as ceder-4 and heroku-18 can't find any python versions
-    it "is able to run python example on heroku-24", slow: true do # 7.3 seconds
-      copy_example_scraper("python")
-      pending("FIXME: Update python example / buildstep so the example runs on heroku-24") unless Morph::Language::LANGUAGES_SUPPORTED.include?(:python)
-      expect(File).to exist(File.join(dir, "platform"))
-      expect(File.read(File.join(dir, "platform")).strip).to eq "heroku-24"
+    it "runs the Python template on heroku-24 and saves its data", slow: true do
+      Morph::Runner.add_config_defaults_to_directory(Morph::Language.new(:python).default_template_directory, dir, platform: "heroku-24")
+      expect(platform).to eq "heroku-24"
 
-      c = described_class.compile_and_start_run(repo_path: dir, platform: platform) do |_timestamp, stream, text|
+      c = described_class.compile_and_start_run(repo_path: dir, platform: platform, disable_proxy: true) do |_timestamp, stream, text|
         docker_output << [stream, text]
       end
       expect(c).not_to be_nil
       described_class.attach_to_run(c) do |_timestamp, stream, text|
         docker_output << [stream, text]
       end
-      result = described_class.finish(c, [])
+      result = described_class.finish(c, ["data.sqlite"])
       expect(result.status_code).to eq 0
       expect(docker_output.last).to eq [:stdout, "1: Example Domain\n"]
+      database = result.files.fetch("data.sqlite")
+      SQLite3::Database.new(database.path, readonly: true) do |db|
+        expect(db.execute("SELECT name FROM data")).to eq [["Example Domain"]]
+      end
+    ensure
+      database&.close!
     end
-
-    # FIXME: test python when we add heroku-24 as ceder-4 and heroku-18 can't find any python versions
 
     # FIXME: update example to heroku-24
     it "is able to run ruby example on heroku-18", slow: true do # 3.0 seconds
@@ -440,6 +441,16 @@ describe Morph::DockerRunner do
         [:stdout, "4...\n"],
         [:internalerr, "\nToo many lines of output! Your scraper will continue uninterrupted. There will just be no further output displayed\n"]
       ]
+    end
+  end
+
+  describe ".copy_config_to_directory" do
+    it "includes the Python template's version file at compile time" do
+      template = Morph::Language.new(:python).default_template_directory
+      Dir.mktmpdir do |dir|
+        described_class.copy_config_to_directory(template, dir, true)
+        expect(File.read(File.join(dir, ".python-version"))).to eq File.read(File.join(template, ".python-version"))
+      end
     end
   end
 
