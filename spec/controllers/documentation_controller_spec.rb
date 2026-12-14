@@ -74,6 +74,31 @@ RSpec.describe DocumentationController, type: :controller do
       end
     end
 
+    describe "scraper status API section" do
+      render_views
+
+      before { default_scraper }
+
+      it "is shown to admins" do
+        sign_in create(:user, admin: true)
+        get :api
+        expect(response.body).to include("Scraper status API (admins only)")
+        expect(response.body).to include("/api/owners/[owner]/scrapers")
+        expect(response.body).to include("/api/scrapers/mlandauer/scraper-blue-mountains?last_log_lines=20")
+      end
+
+      it "is hidden from people who aren't admins" do
+        sign_in create(:user)
+        get :api
+        expect(response.body).not_to include("Scraper status API")
+      end
+
+      it "is hidden when signed out" do
+        get :api
+        expect(response.body).not_to include("Scraper status API")
+      end
+    end
+
     context "with maximal scraper data" do
       let(:maximal_scraper) { create(:scraper, :maximal) }
 
