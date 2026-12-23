@@ -73,10 +73,10 @@ code, and is where the GitHub App failures that reach the user as a failed run
 come from.
 
 Background work runs through Sidekiq (`app/workers/`, queues `default` and
-`scraper` per `config/sidekiq.yml`), plus scheduled rake tasks in
-`lib/tasks/app.rake` whose descriptions say they are called from cron:
-`auto_run_scrapers`, `send_alerts`, `stop_long_running_scrapers` and the refresh
-tasks. Search is Elasticsearch via searchkick.
+`scraper` per `config/sidekiq.yml`), plus rake tasks in `lib/tasks/app.rake`:
+`auto_run_scrapers`, `send_alerts` and `stop_long_running_scrapers` (their
+descriptions say cron), and the refresh tasks. Search is Elasticsearch via
+searchkick.
 Live log streaming is faye plus render_sync (`sync.ru`, the `faye` process in
 `Procfile`). The admin interface is ActiveAdmin under `/admin`.
 
@@ -126,8 +126,8 @@ see "If the app won't start" in the README.
 The `web`, `worker` and `faye` containers are the "containerised dev environment" the rest of this file refers to;
 `bin/docker-entrypoint` creates and migrates the database before Rails starts. `.env` (copied from `env-example`) is
 also where `MYSQL_ROOT_PASSWORD` and `MITMPROXY_SECRET` live. The Ruby containers pin `DB_PORT` to 3306 for
-themselves, so a host value in `.env` doesn't leak in through dotenv. CI starts just the backing services with
-`make ci-services-up`, from `.devcontainer/services.yaml`.
+themselves, so a host value in `.env` doesn't leak in through dotenv. CI starts Redis and Elasticsearch with
+`make ci-services-up`, from `.devcontainer/services.yaml`, and uses the runner's own MySQL.
 
 #### Port clashes
 
@@ -169,18 +169,18 @@ The `dotenv` prefix is load bearing, because without it the process does not see
 together, where `rails s` on its own gives you the web process without Sidekiq
 or live log streaming.
 
-Those commands, and every other command in this file, run on the host. The
-alternative is the containerised dev environment including the Ruby containers:
-`make up`, or the same stack as a dev container (see "Docker development
-environment" above). With that running, get a shell in the web container with
-`make shell`. On macOS
-the containerised environment is the only supported route (see the Apple
-Silicon section below and ADR 0006).
+The setup commands above run Rails on the host. On macOS that is unsupported:
+use the containerised dev environment with `make up`, or the same stack as a
+dev container (see "Docker development environment" above), and get a shell in
+the web container with `make shell` (see the Apple Silicon section below and
+ADR 0006). The `make` targets elsewhere in this file are typed on the host, and
+those for tests, linting, Sorbet and the console run in the web container.
 
 `README.md` has the full walkthrough for creating the GitHub App and filling in
 the `GITHUB_APP_*` values in `.env`. The private key it tells you to save to
 `config/morph-github-app.private-key.pem` is what gates the GitHub-integration
-specs, so tests behave differently depending on whether you did that step.
+specs (along with `GITHUB_APP_INSTALLED_BY`), so tests behave differently
+depending on whether you did that step.
 
 A new checkout or worktree gets those values as `env-example`'s placeholders
 (`xxxx...`), so sign-in fails with a 404 from GitHub. Before starting the app
@@ -206,11 +206,13 @@ e.g. `make test ARGS=spec/models/scraper_spec.rb:42`. The Docker specs need `mak
 dev-scraper-network` first, and a web image built with the host's docker group: `make up` passes it on native Linux
 (`DOCKER_GID`), so after changing it, `make up` again to rebuild.
 
-`spec/spec_helper.rb` excludes `:docker` and `:github` specs by itself when
-`docker info` fails or the GitHub App private key
-(`config/morph-github-app.private-key.pem`) is missing, so a run can include
-fewer specs than its name suggests. `RUN_SLOW_TESTS=1` opts in to `:slow`
-specs.
+`spec/spec_helper.rb` excludes specs by itself, so a run can include fewer
+than its name suggests. It skips `:docker` specs when `docker info` fails or
+`DONT_RUN_DOCKER_TESTS` is set, and `:github` specs when
+`DONT_RUN_GITHUB_TESTS` is set, `GITHUB_APP_INSTALLED_BY` is not in the
+environment, or the GitHub App private key
+(`config/morph-github-app.private-key.pem`) is missing. `RUN_SLOW_TESTS=1`
+opts in to `:slow` specs.
 
 CI runs `bundle exec rspec spec -fd` with `DONT_RUN_DOCKER_TESTS=1
 RUN_SLOW_TESTS=1 DONT_RUN_GITHUB_TESTS=1`, the same variables `make test` sets.
