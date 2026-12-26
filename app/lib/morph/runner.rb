@@ -172,7 +172,7 @@ module Morph
       end
 
       c = Dir.mktmpdir("morph") do |defaults|
-        Morph::Runner.add_config_defaults_to_directory(run.repo_path, defaults)
+        Morph::Runner.add_config_defaults_to_directory(run.repo_path, defaults, platform: platform)
         Morph::Runner.remove_hidden_directories(defaults)
         Morph::Runner.add_sqlite_db_to_directory(run.data_path, defaults)
 
@@ -309,8 +309,8 @@ module Morph
                   File.join(data_path, "data.sqlite"))
     end
 
-    sig { params(source: String, dest: String).void }
-    def self.add_config_defaults_to_directory(source, dest)
+    sig { params(source: String, dest: String, platform: T.nilable(String)).void }
+    def self.add_config_defaults_to_directory(source, dest, platform: nil)
       Morph::DockerUtils.copy_directory_contents(source, dest)
       # We don't need to check that the language is recognised because
       # the compiler is never called if the language isn't valid
@@ -318,6 +318,15 @@ module Morph
 
       language.default_files_to_insert.each do |files|
         next unless files.all? { |file| !File.exist?(File.join(dest, file)) }
+
+        # Both Python defaults are for Python 2. On heroku-24 the buildpack
+        # needs requirements.txt for detection, even with no dependencies.
+        if language.key == :python && platform == "heroku-24"
+          FileUtils.touch(File.join(dest, "requirements.txt")) if files.include?("requirements.txt")
+          next
+        end
+        # A default runtime.txt would override the scraper's .python-version.
+        next if files.include?("runtime.txt") && File.file?(File.join(dest, ".python-version"))
 
         files.each do |file|
           FileUtils.cp(language.default_config_file_path(file),

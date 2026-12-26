@@ -13,7 +13,7 @@ module Morph
     ALL_CONFIG_FILENAMES = T.let([
       "Procfile",
       "Gemfile", "Gemfile.lock",
-      "requirements.txt", "runtime.txt",
+      "requirements.txt", "runtime.txt", ".python-version",
       "composer.json", "composer.lock",
       "app.psgi", "cpanfile",
       "package.json"

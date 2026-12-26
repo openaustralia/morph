@@ -454,6 +454,47 @@ describe Morph::Runner do
 
     after { FileUtils.rm_rf("test") }
 
+    context "with a Python scraper" do
+      before { FileUtils.touch("test/scraper.py") }
+
+      it "does not add a legacy runtime.txt when the scraper specifies .python-version" do
+        File.write("test/.python-version", "3.13\n")
+        Dir.mktmpdir do |dir|
+          described_class.add_config_defaults_to_directory("test", dir)
+          expect(File).not_to exist(File.join(dir, "runtime.txt"))
+          expect(File.read(File.join(dir, ".python-version"))).to eq "3.13\n"
+        end
+      end
+
+      it "keeps the default runtime for scrapers without a version file" do
+        Dir.mktmpdir do |dir|
+          described_class.add_config_defaults_to_directory("test", dir)
+          expect(File.read(File.join(dir, "runtime.txt")))
+            .to eq File.read(Morph::Language.new(:python).default_config_file_path("runtime.txt"))
+          expect(File.read(File.join(dir, "requirements.txt")))
+            .to eq File.read(Morph::Language.new(:python).default_config_file_path("requirements.txt"))
+        end
+      end
+
+      it "allows standard library scrapers on heroku-24 without Python 2 defaults" do
+        Dir.mktmpdir do |dir|
+          described_class.add_config_defaults_to_directory("test", dir, platform: "heroku-24")
+          expect(File.read(File.join(dir, "requirements.txt"))).to be_empty
+          expect(File).not_to exist(File.join(dir, "runtime.txt"))
+        end
+      end
+
+      it "preserves explicit requirements and runtime on heroku-24" do
+        File.write("test/requirements.txt", "lxml>=6.0\n")
+        File.write("test/runtime.txt", "python-3.13.0\n")
+        Dir.mktmpdir do |dir|
+          described_class.add_config_defaults_to_directory("test", dir, platform: "heroku-24")
+          expect(File.read(File.join(dir, "requirements.txt"))).to eq "lxml>=6.0\n"
+          expect(File.read(File.join(dir, "runtime.txt"))).to eq "python-3.13.0\n"
+        end
+      end
+    end
+
     context "with a perl scraper" do
       before { FileUtils.touch("test/scraper.pl") }
 
