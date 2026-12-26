@@ -133,3 +133,4 @@ build-iPhoneSimulator/
 /.claude/*.local*
 /.claude/worktrees/
 /.claude/scheduled_tasks.*
+.qlty
