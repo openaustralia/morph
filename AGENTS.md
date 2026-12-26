@@ -258,6 +258,10 @@ bundle exec haml-lint
 Views are checked by haml-lint rather than RuboCop, which is why RuboCop's
 Sorbet cops exclude `app/views/**/*`.
 
+Qlty (`.qlty/qlty.toml`) runs the same two linters plus checks for the other file types. `qlty check` covers the files
+your branch changes. RuboCop formats Ruby, and `.editorconfig` covers everything else. Qlty can't read `Gemfile.lock`,
+so when you update RuboCop, haml-lint or their plugins, change the versions in `.qlty/qlty.toml` to match.
+
 This codebase is typed with [Sorbet](https://sorbet.org). `Sorbet/StrictSigil`
 is enabled in `.rubocop.yml`, so new Ruby files under `app/` and `lib/` need
 `# typed: strict` and full `sig` blocks. The exclusions are `app/admin/*`,

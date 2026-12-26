@@ -1,0 +1,33 @@
+# Keeps whitespace consistent across editors. https://editorconfig.org
+# RuboCop formats Ruby files, so Qlty's EditorConfig check skips them (.qlty/qlty.toml).
+
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+indent_size = 2
+indent_style = space
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+[*.py]
+indent_size = 4
+
+# Two trailing spaces are a line break in Markdown.
+[*.md]
+indent_size = unset
+trim_trailing_whitespace = false
+
+[{Makefile,*.mk}]
+indent_style = tab
+indent_size = unset
+
+# The Node.js scraper template that new scrapers start from uses tabs.
+[default_files/nodejs/**.js]
+indent_style = tab
+indent_size = unset
+
+[*.min.js]
+indent_style = unset
+insert_final_newline = unset
