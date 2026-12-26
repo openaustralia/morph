@@ -20,7 +20,8 @@ SimpleCov.start "rails" do
   track_files "**/*.rb"
   # Filter coverage to relevant files when running specific specs
   # Detect if this is a focused/targeted run
-  spec_files = ARGV.select { |arg| arg.match(/\A[^*]+_spec\.rb\z/) }
+  # A trailing :line (spec/x_spec.rb:42) still counts as a focused run
+  spec_files = ARGV.grep(/\A[^*]+_spec\.rb(:[\d:]+)?\z/).map { |arg| arg.sub(/:[\d:]+\z/, "") }
   spec_files += ENV["SPEC"].split(/\s+/) if ENV["SPEC"]
   if spec_files.any?
     require "active_support/inflector"
@@ -45,14 +46,14 @@ SimpleCov.start "rails" do
                           # The log must NOT include a "Run options: exclude {<exclusions>}" line
                           87.02
                         elsif run_slow_tests
-                          # `make ci-tests` coverage
+                          # `make test` (and CI) coverage
                           # FIXME: for some reason there is a difference, eg
                           # * GitHub COVERAGE:  80.09% -- 2957/3692 lines in 97 files
                           # * Local COVERAGE:  80.44% -- 2970/3692 lines in 97 files
                           # SO Set it based on the CI coverage on GitHub!
                           80.05
                         else
-                          # `make quick-tests` coverage
+                          # bin/rspec without RUN_SLOW_TESTS
                           # Calibrated in the containerised dev environment (see ADR 0006);
                           # native Linux runs measure slightly higher, matching the FIXME above.
                           76.67

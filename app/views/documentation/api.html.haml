@@ -120,6 +120,9 @@
     .tab-pane{ role: "tabpanel", id: "example-php" }
       = render "documentation/api_examples/php", scraper: @scraper, query: @query
 
+- if current_user&.admin?
+  = render "documentation/admin_api", scraper: @scraper
+
 :javascript
   $(function() {
     var selects = {};

@@ -1,3 +1,12 @@
+# Dev-only image. Unlike the other OAF dev images it deliberately doesn't match the production OS (Ubuntu 16.04):
+# that server is being replaced by an Ubuntu 24.04 one (see doc/UPGRADE_PATH.md), and the switch from Ruby 3.0.7 to
+# 3.4 happens at that cutover, so a 16.04 image would be fragile work thrown away within weeks. Ruby does match.
+#
+# At cutover, make this match the new server, as the theyvoteforyou and righttoknow dev images do:
+# - FROM buildpack-deps:noble, and build production's Ruby (the infrastructure repo's ruby_versions) with
+#   ruby-build into /usr/local
+# - set ENV LANG=C.UTF-8 and GEM_HOME=/usr/local/bundle, which the official Ruby images set and buildpack-deps doesn't
+# - drop the archive.debian.org workaround below
 FROM ruby:3.0.7
 
 # The ruby images this Dockerfile builds on are Debian bullseye based, and
@@ -26,7 +35,7 @@ RUN echo "Install a javascript runtime and other gem dependencies ..." \
 # detect the daemon ("docker info") and enable the :docker specs; the app
 # itself talks to the daemon through the mounted socket via the docker-api
 # gem. amd64 is correct here because this image is always built amd64 (see
-# docker-compose.yml).
+# .devcontainer/compose.yaml).
 RUN echo "Install the docker CLI ..." \
     && curl -fsSL https://download.docker.com/linux/static/stable/x86_64/docker-26.1.4.tgz \
        | tar -xz --strip-components=1 -C /usr/local/bin docker/docker
