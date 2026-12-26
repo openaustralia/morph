@@ -1,3 +1,4 @@
+# Backing services, included by compose.yaml and used alone by `make ci-services-up`.
 services:
   # Production has elasticsearch: 7.17.6
   elasticsearch:
@@ -7,8 +8,11 @@ services:
       - "ES_JAVA_OPTS=-Xms512m -Xmx512m"
     networks:
       - network
+    # Host ports are overridable to avoid clashes, see "Port clashes" in AGENTS.md.
     ports:
-      - "9200:9200"
+      - "${ELASTICSEARCH_PORT:-9200}:9200"
+    volumes:
+      - elasticsearch_data:/usr/share/elasticsearch/data
     healthcheck:
       test: ["CMD-SHELL", "curl -f http://localhost:9200/_cluster/health?wait_for_status=green&timeout=5s || exit 1"]
       start_period: 2s
@@ -22,7 +26,9 @@ services:
     networks:
       - network
     ports:
-      - "6379:6379"
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis_data:/data
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       start_period: 2s
@@ -37,13 +43,16 @@ services:
     # (runs under Rosetta on Apple silicon)
     platform: linux/amd64
     ports:
-      - "3306:3306"
+      - "${DB_PORT:-3306}:3306"
     environment:
       # The values below need to be the same in config/database.yml
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-testrootpass}
       MYSQL_ROOT_HOST: '%'
+    volumes:
+      - mysql_data:/var/lib/mysql
     healthcheck:
-      test: ["CMD-SHELL", "mysqladmin ping -h localhost -uroot -p\"$$MYSQL_ROOT_PASSWORD\""]
+      # Over TCP, so it only passes once first-run setup has finished and the real server is listening.
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\""]
       start_period: 2s
       interval: 10s
       timeout: 10s
@@ -53,3 +62,8 @@ services:
 
 networks:
   network: {}
+
+volumes:
+  elasticsearch_data:
+  mysql_data:
+  redis_data:

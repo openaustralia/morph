@@ -67,7 +67,8 @@ Rails.application.configure do
   # Send mail via Mailcatcher and raise an error if there is a problem
   config.action_mailer.raise_delivery_errors = true
   config.action_mailer.delivery_method = :smtp
-  config.action_mailer.default_url_options = { protocol: "http", host: "localhost:3000" }
+  # The address `make status` gives, so the site name and email links follow WEB_PORT from .env
+  config.action_mailer.default_url_options = { protocol: "http", host: "morph.localhost:#{ENV.fetch('WEB_PORT', '3000')}" }
   config.action_mailer.smtp_settings = { address: "localhost", port: 1025 }
   # To test sending via Gmail comment out line above and uncomment lines below
   # config.action_mailer.smtp_settings = {

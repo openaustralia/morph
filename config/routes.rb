@@ -21,6 +21,8 @@ Rails.application.routes.draw do
 
   get "/discourse/sso", to: "discourse_sso#sso"
 
+  post "/postal/event", to: "postal#event"
+
   # The sync refetch route is being added after this stuff. We need it added before so repeating
   get 'sync/refetch', controller: 'render_sync/refetches', action: 'show'
 
@@ -97,6 +99,13 @@ Rails.application.routes.draw do
     collection do
       post 'create_one_time'
     end
+  end
+
+  # Scraper and run status for admin API keys. Must come before the owner and
+  # "*id" routes below, which would otherwise take /api/... as an owner "api".
+  namespace :api, defaults: { format: :json } do
+    get "owners/:owner_id/scrapers", to: "scrapers#index", as: :owner_scrapers
+    get "scrapers/*id", to: "scrapers#show", as: :scraper, constraints: { id: %r{[^/]+/[^/]+} }
   end
 
   # These routes with path: "/" need to be at the end

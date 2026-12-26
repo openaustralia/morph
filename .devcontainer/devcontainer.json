@@ -1,23 +1,16 @@
-// Devcontainer wrapping the existing Docker Compose development environment.
-// The web container (built amd64, run under Rosetta on Apple silicon - see
-// docker-compose.yml) is the container you attach to; worker, faye and the
-// backing services come up alongside it.
-//
-// Use via "Reopen in Container" in VS Code/Cursor, or from a terminal with
-// `make devcontainer-up` / `make devcontainer-shell`.
+// Dev container for VS Code, RubyMine, Codespaces and the devcontainer CLI. It opens the `web` container of the
+// same stack `make up` starts (built amd64, run under Rosetta on Apple silicon - see compose.yaml); worker, faye and
+// the backing services come up alongside it. See "Docker development environment" in AGENTS.md.
 //
 // Your local SSH agent reaches the container through the socket
-// docker-compose.yml mounts (it sets SSH_AUTH_SOCK there too), which is what
+// compose.yaml mounts (it sets SSH_AUTH_SOCK there too), which is what
 // lets you run Capistrano deploys (e.g. `bundle exec cap staging deploy`) from
 // inside the container without copying keys into it. That holds for this path
-// and for `make devcontainer-shell` alike, rather than depending on VS Code's
+// and for `make shell` alike, rather than depending on VS Code's
 // own agent forwarding, which the devcontainer CLI does not provide.
 {
   "name": "morph",
-  "dockerComposeFile": [
-    "../docker-compose.yml",
-    "../docker_images/persistent_services.yaml"
-  ],
+  "dockerComposeFile": "../compose.yaml",
   "service": "web",
   "runServices": ["web", "worker", "faye"],
   "workspaceFolder": "/app",
@@ -26,11 +19,13 @@
   // also creates/migrates the database) rather than idling the container.
   "overrideCommand": false,
   "forwardPorts": [3000],
-  // Runs on the host before the containers are created. docker-compose.yml
+  // Runs on the host before the containers are created. compose.yaml
   // bind-mounts ~/.ssh/known_hosts and tells compose not to invent a missing
   // source, so a host that has never used ssh needs the file creating first.
   "initializeCommand": "[ -d ~/.ssh ] || mkdir -m 700 ~/.ssh; touch ~/.ssh/known_hosts",
   // Gems are installed at image build time, but the gem cache lives in a
   // volume; this keeps it in step with the Gemfile after rebuilds/pulls.
-  "postCreateCommand": "bundle install"
+  "postCreateCommand": "bundle install",
+  // Waits for the app to finish starting, so the first command you run works. Gives up after START_LIMIT (compose.yaml).
+  "postStartCommand": ["sh", ".devcontainer/wait-for-app.sh", "web", "the database and Rails", "curl", "-fs", "-o", "/dev/null", "http://localhost:3000/"]
 }

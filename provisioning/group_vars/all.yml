@@ -1,13 +1,13 @@
 # provisioning/group_vars/all.yml
 ---
-github_users:
-  - 'br3nda'
-  - 'henare'
-  - 'ianheggie-oaf'
-  - 'jamezpolley'
-  - 'mlandauer'
-  - 'simonzippy'
+# People who can SSH in as deploy and root. Each is a username on the host named by
+# ssh_keys_base_url. Only their ed25519 keys are authorised (see roles/deploy-user).
+ssh_keys_base_url: "https://gitlab.com"
+ssh_users:
   - 'benrfairless'
+  - 'brenda34'
+  - 'IanOaf'
+  - 'tchaypo'
 ruby_version: "{{ lookup('file', '../.ruby-version') | trim }}"
 #python_version: "{{ lookup('file', '../.python-version') | trim }}"
 # Deliberately not matching Gemfile.lock's BUNDLED WITH (2.3.27): that
