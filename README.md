@@ -1,73 +1,68 @@
-[![CI](https://github.com/openaustralia/morph/actions/workflows/ruby.yml/badge.svg)](https://github.com/openaustralia/morph/actions/workflows/ruby.yml)
-[![Maintainability](https://qlty.sh/gh/openaustralia/projects/morph/maintainability.png)](https://qlty.sh/gh/openaustralia/projects/morph)
+<p align="center">
+  <a href="https://morph.io"><img src="docs/images/readme-banner.png" width="100%" alt="morph.io: take the hassle out of web scraping"></a>
+</p>
 
-# morph.io: A scraping platform
+<h3 align="center">Write, run and schedule web scrapers</h3>
 
-* A [Heroku](https://www.heroku.com/) lookalike system for [Scrapers](https://en.wikipedia.org/wiki/Web_scraping)
-* All code and collaboration through [GitHub](https://github.com/)
-* Write your scrapers in Ruby, Python, PHP, Perl or JavaScript (NodeJS, PhantomJS)
-* Simple API to grab data
-* Schedule scrapers or run manually
-* Process isolation via [Docker](https://www.docker.com/)
-* Email alerts for broken scrapers
+<p align="center"><a href="https://morph.io">morph.io</a> is a scraping platform: a <a href="https://www.heroku.com/">Heroku</a> lookalike system for <a href="https://en.wikipedia.org/wiki/Web_scraping">scrapers</a></p>
 
-## Dependencies
+<p align="center">
+  <a href="https://morph.io"><b>Website</b></a> ·
+  <a href="#getting-started">Getting started</a> ·
+  <a href="#documentation">Documentation</a> ·
+  <a href="https://morph.io/documentation">Using morph.io</a> ·
+  <a href="#contributing">Contributing</a> ·
+  <a href="#support-our-work">Support our work</a>
+</p>
 
-Ruby, Docker, MySQL, SQLite 3, Redis, mitmproxy.
-(See below for more details about installing Docker)
+<p align="center">
+  <a href="https://github.com/openaustralia/morph/actions/workflows/ruby.yml"><img src="https://github.com/openaustralia/morph/actions/workflows/ruby.yml/badge.svg" alt="CI status"></a>
+  <a href="https://qlty.sh/gh/openaustralia/projects/morph"><img src="https://qlty.sh/gh/openaustralia/projects/morph/maintainability.png" alt="Maintainability"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licence-AGPL--3.0-555555?style=flat-square" alt="Licence: AGPL 3.0"></a>
+  <a href="#contributing"><img src="https://img.shields.io/badge/contributions-welcome-6b8e23?style=flat-square" alt="Contributions welcome"></a>
+</p>
 
-## Provisioning using Ansible
+## Introduction
 
-An ansible playbook is provided to provision:
-- staging on a local Vagrant VM
-- production
+At the [OpenAustralia Foundation](https://oaf.org.au), our civic tech projects rely on information we can only get by scraping. We've been writing scrapers for years and know, like you do, just how time consuming building and maintaining scrapers can be.
 
-Read the [provisioning README](provisioning/README.md) for further details.
+So we made morph.io to look after those scrapers for us and enable collaboration in the open. It's the culmination of everything we've learned.
 
-## Requirements
+* **All code and collaboration** through [GitHub](https://github.com/)
+* **Write your scrapers** in Ruby, Python, PHP, Perl or JavaScript (NodeJS, PhantomJS)
+* **Simple API** to grab data
+* **Schedule scrapers** or run manually
+* **Process isolation** via [Docker](https://www.docker.com/)
+* **Email alerts** for broken scrapers
+
+## Getting started
+
+### Requirements
 
 * A supported version of Ubuntu LTS, macOS/X or MS Windows is required.
 * 8 GB of memory is the minimum, 16 GB is recommended
 * SSD Disk
 
-## Coding Standards
+### Dependencies
 
-* **Must pass RuboCop** (as configured in `.rubocop.yml`) to encourage good practices
-* **Must pass RSpec tests** – please write specs for any new code
-* **Be nice to other developers and future you:**
-  - **Clear, descriptive naming** - code should tell you what it's doing
-  - **Add comments to explain WHY** – when it's not obvious from the code itself
-  - **Keep methods small** – ideally one paragraph, definitely under one screen page
-  - **Split large files** – keep files <= 400 lines for readability and maintainability
-    - See `spec/models/scraper_spec.rb` as an example split file
-    - Consider splitting off concerns and domain logic into separate files when other files get too fat
+Ruby, Docker, MySQL, SQLite 3, Redis, mitmproxy. (See [Installing Docker](docs/development.md#installing-docker) for more details about installing Docker)
 
-## To run style and coding checks
+`make up` runs the full Docker environment:
 
-    make lint     # RuboCop and haml-lint, as CI runs them
+```sh
+git clone https://github.com/openaustralia/morph.git
+cd morph
+make up       # the full Docker environment, at http://localhost:3000
+```
 
-## To check for security updates
+Run the specs with `make test`. [Development](docs/development.md) covers everything else, including macOS, coding standards and mail.
 
-Either check [Dependabot alerts](https://github.com/openaustralia/morph/security/dependabot)
-for the main branch, taking note of when the last check was run, **or** run manually on current branch:
+> [!TIP]
+> You'll need to create an application on GitHub so that morph.io can talk to GitHub. We've pre-filled most of the important fields in [Creating GitHub application](docs/development.md#creating-github-application).
 
-    bundle exec ruby-audit
-    bundle exec bundle-audit
-
-### Support for Developers / CI
-
-Docker compose is used to provide redis, elasticsearch and mysql services as required for dev and CI
-(use SERVICES to specify which services to start if you don't want them all).
-You can customise the docker compose setup by copying `compose.override.yaml-example`
-to `compose.override.yaml`. If a port is already in use, or you run more than one worktree at once, see
-[Port clashes](AGENTS.md#port-clashes) in AGENTS.md for the variables that move each one.
-
-vagrant is used to provide a local staging environment to test ansible provisioning and capistrano app deployment.
-
-If you don't want to set up ruby on your local host and/or have a different enough docker / mysql / redis version
-then `cd /vagrant` within a `vagrant ssh` session to work on the files mapped in from the project root.
-
-### If the app won't start
+<details>
+<summary><a id="if-the-app-wont-start"></a><b>If the app won't start</b></summary>
+<br>
 
 Startup fails loudly on purpose, so a broken setup gets noticed instead of hiding behind a container that looks fine.
 If setup fails, or takes longer than `START_LIMIT` (5 minutes here, set in `.devcontainer/compose.yaml`), the `web`
@@ -82,78 +77,11 @@ To fix it:
 
 On a slow machine, a longer limit can go in `.env`, for example `START_LIMIT=20m`.
 
-### Data from the old setup
+</details>
 
-The old `make services-up` kept its data in volumes named `morph-services_*`, which the new stack doesn't use, so
-your development database starts empty. To copy the old data across:
-
-    make down
-    p=$(docker compose config | sed -n 's/^name: //p')
-    for d in mysql redis elasticsearch; do
-      docker volume rm "${p}_${d}_data"
-      docker run --rm -v "morph-services_${d}_data:/from:ro" -v "${p}_${d}_data:/to" alpine cp -a /from/. /to/
-    done
-    make up
-
-Once it's working, `docker volume rm morph-services_mysql_data morph-services_redis_data morph-services_elasticsearch_data`
-removes the old copies, which `make clean-data` and `make clobber` don't touch.
-
-Compose now reads local changes from `compose.override.yaml` only, so rename an old `docker-compose.override.yml`
-to that, or it's ignored.
-
-## Installing Docker
-
-Install either a supported version of [Docker Engine](https://docs.docker.com/engine/install/)
-for Ubuntu Linux or [Docker Desktop](https://docs.docker.com/desktop/) for macOS/X or MS Windows
-which includes Docker Engine.
-
-On Linux, Your user account should be able to manipulate Docker (just add your user to the `docker` group).
-
-## Developing on macOS (Apple silicon)
-
-Native development on the macOS host is not supported: `Gemfile.lock` only
-locks Linux platforms, and `sorbet-static` has no build for current macOS
-versions (see
-[ADR 0006](docs/adr/0006-containerised-dev-environment-via-devcontainer.md)).
-Instead, develop inside the containerised dev environment, which runs the Ruby
-containers as linux/amd64 under Rosetta.
-
-1. Install [Docker Desktop](https://docs.docker.com/desktop/) and switch on
-   "Use Rosetta for x86/amd64 emulation on Apple Silicon" in its settings.
-2. Optionally, adjust the initial configuration below. The containers create it if it's missing.
-3. Open the repository in the devcontainer, either with "Reopen in Container"
-   in an editor that supports devcontainers, or from a terminal with the
-   [devcontainer CLI](https://github.com/devcontainers/cli):
-
-       devcontainer up --workspace-folder .
-       make shell
-
-This starts the `web`, `worker` and `faye` containers plus MySQL, Redis and
-Elasticsearch with persistent volumes (the same stack as `make up`),
-with the Rails server on http://localhost:3000.
-
-Your local SSH agent is forwarded into the container, so Capistrano
-deployments run from a devcontainer shell without copying keys into the
-container:
-
-    bundle exec cap staging deploy
-
-To run scrapers locally (including the `:docker` specs), pull the scraper
-base images and create the scraper network first, from the host:
-
-    make dev-scraper-images
-    make dev-scraper-network
-
-Because everything runs under emulation, expect containers to be noticeably
-slower than on amd64 hardware.
-
-## Installing Vagrant
-
-Install [VirtualBox](https://www.virtualbox.org/) or other supported virtualization provider.
-
-Then install [Vagrant](https://developer.hashicorp.com/vagrant)
-
-## Make targets
+<details>
+<summary><a id="make-targets"></a><b>Make targets</b></summary>
+<br>
 
 Various make targets have been added for developer convenience when developing on the local host.
 To see the current list of targets with descriptions, run
@@ -179,33 +107,7 @@ To run commands in a temporary container rather than the currently running conta
 
     docker compose run web --rm -it bash -i
 
-## Initial configuration of morph development environment
-
-`bin/setup` (which the `web` container runs as it starts) copies `config/database.yml` and `.env` from their examples
-if they're missing. Run it, or copy them yourself, before running Rails on the host:
-
-    cp config/database.yml.example config/database.yml
-    cp env-example .env
-    cp env-staging-example .env.staging # if needed
-    cp env-staging-example .env.vagrant # if needed
-
-Edit 
-* `config/database.yml` with your database settings 
-* `.env` with your local environment and vagrant development settings
-* `.env.staging` with staging environment settings that differ from `.env`
-* `.env.vagrant` with settings for provisioning vagrant that differ from `.env`
-
-The `web` container installs the gems and prepares the database as it starts. To run Rails on the host instead, run
-the following, which installs Ruby with mise (preferred) or rbenv, then the gems, and prepares the database:
-
-    make setup
-
-On an Ubuntu or Debian host, if `bundle install` fails, `bin/setup` (which
-`make setup` runs) lists the build packages that look to be missing,
-for example "Installing rugged 1.5.1 with native extensions" failing with "The
-compiler failed to generate an executable file" on Ubuntu 26.04, where the
-gem's `mkmf.log` ends with `cannot find -l:libjitterentropy.a` and the fix is
-`sudo apt install libjitterentropy3-dev`.
+</details>
 
 ## Repositories
 
@@ -227,137 +129,36 @@ Docker images:
 Note - morph builds a docker image using these buildstep images combined with the config files from the scraper to
 build a separate docker image for each scraper with all the dependencies ready to go.
 
-### Tunnel GitHub webhook traffic back to your local development machine
+## Documentation
 
-We use "ngrok" a tool that makes tunnelling internet traffic to a local development machine easy.
-First [download ngrok](https://ngrok.com/download) if you don't have it already. Then,
+- <a id="development"></a>[Development](docs/development.md): <a id="testing"></a>[Testing](docs/development.md#testing), <a id="guard-livereload"></a>[Guard Livereload](docs/development.md#guard-livereload), <a id="coding-standards"></a>[Coding standards](docs/development.md#coding-standards), <a id="to-run-style-and-coding-checks"></a>[To run style and coding checks](docs/development.md#to-run-style-and-coding-checks), <a id="to-check-for-security-updates"></a>[To check for security updates](docs/development.md#to-check-for-security-updates), <a id="initial-configuration-of-morph-development-environment"></a>[Initial configuration of morph development environment](docs/development.md#initial-configuration-of-morph-development-environment), <a id="tunnel-github-webhook-traffic-back-to-your-local-development-machine"></a>[Tunnel GitHub webhook traffic back to your local development machine](docs/development.md#tunnel-github-webhook-traffic-back-to-your-local-development-machine), <a id="creating-github-application"></a>[Creating GitHub application](docs/development.md#creating-github-application), <a id="in-a-second-checkout-or-worktree"></a>[In a second checkout or worktree](docs/development.md#in-a-second-checkout-or-worktree), <a id="mail-in-development"></a>[Mail in development](docs/development.md#mail-in-development), <a id="installing-docker"></a>[Installing Docker](docs/development.md#installing-docker), <a id="developing-on-macos-apple-silicon"></a>[Developing on macOS (Apple silicon)](docs/development.md#developing-on-macos-apple-silicon), <a id="installing-vagrant"></a>[Installing Vagrant](docs/development.md#installing-vagrant), <a id="support-for-developers--ci"></a>[Support for developers / CI](docs/development.md#support-for-developers--ci), <a id="data-from-the-old-setup"></a>[Data from the old setup](docs/development.md#data-from-the-old-setup), <a id="rubymine-specific-advice"></a>[RubyMine specific advice](docs/development.md#rubymine-specific-advice), <a id="disable-spring-in-rubymine"></a>[Disable Spring in RubyMine](docs/development.md#disable-spring-in-rubymine)
+- <a id="deployment"></a>[Deployment](docs/deployment.md): <a id="deploying-to-production"></a>[Deploying to production](docs/deployment.md#deploying-to-production), <a id="provisioning-using-ansible"></a>[Provisioning using Ansible](docs/deployment.md#provisioning-using-ansible)
+- [Testing guide](TESTING.md): automated and manual tests
+- [Provisioning](provisioning/README.md): staging and production servers
+- [AGENTS.md](AGENTS.md): working knowledge of the codebase for AI coding agents, and a useful orientation for people too
+- [Architecture decision records](docs/adr), the [upgrade path](doc/UPGRADE_PATH.md) and the [glossary](GLOSSARY.md)
 
-    make share-web
-    # runs: ngrok http 3000
+## Contributing
 
-Make note of the ngrok forwarding url (`*.ngrok-free.dev`).
+This repository follows the OpenAustralia Foundation's [contributing guide](https://github.com/openaustralia/.github/blob/main/.github/CONTRIBUTING.md), which covers branches, pull requests, sign-off and how to disclose help from AI tools. Report a bug or suggest a feature in [GitHub issues](https://github.com/openaustralia/morph/issues).
 
-<!-- TODO: Add instructions for debugging and working with callbacks for the GitHub app in development with https://webhook.site -->
+<a href="https://github.com/openaustralia/morph/graphs/contributors"><img src="https://contrib.rocks/image?repo=openaustralia/morph&amp;max=24&amp;columns=12" alt="People who have contributed to morph.io"></a>
 
-### Creating Github Application
+## Support our work
 
-You'll need to create an application on GitHub So that morph.io can talk to GitHub. 
-We've pre-filled most of the important fields for a few different configurations below:
+We're powered by donations from people like you. Your donations keep morph.io running.
 
-* [Create GitHub application on your personal account for use in development, port 3000](https://github.com/settings/apps/new?name=Morph.io+(development)&description=Get+structured+data+out+of+the+web&url=http://127.0.0.1:3000&callback_urls[]=http://127.0.0.1:3000/users/auth/github/callback&setup_url=http://127.0.0.1:3000&setup_on_update=true&public=true&webhook_active=false&administration=write&contents=write&emails=read)
-* [Create GitHub application on your personal account for use in production](https://github.com/settings/apps/new?name=Morph.io+(your-name)&description=Get+structured+data+out+of+the+web&url=https://morph.io&callback_urls[]=https://morph.io/users/auth/github/callback&setup_url=https://morph.io&setup_on_update=true&public=true&webhook_active=false&webhook_url=https://morph.io/github/webhook&administration=write&contents=write&emails=read)
-* On the OpenAustralia foundation, under Settings / Developer settings / GitHub Apps you should see the application already created using:
-  * [Create GitHub application on the openaustralia organization for use in production](https://github.com/organizations/openaustralia/settings/apps/new?name=Morph.io&description=Get+structured+data+out+of+the+web&url=https://morph.io&callback_urls[]=https://morph.io/users/auth/github/callback&setup_url=https://morph.io&setup_on_update=true&public=true&webhook_active=false&webhook_url=https://morph.io/github/webhook&administration=write&contents=write&emails=read)
+<a href="https://donate.oaf.org.au"><img src="https://img.shields.io/badge/Donate-800000?style=for-the-badge" alt="Donate"></a>
+<a href="https://github.com/sponsors/openaustralia"><img src="https://img.shields.io/badge/Sponsor_on_GitHub-24292f?style=for-the-badge&amp;logo=githubsponsors" alt="Sponsor on GitHub"></a>
 
-You will need to add and change a few values manually:
+<sub>OpenAustralia Foundation is an online library and a charity registered with [ACNC](https://www.acnc.gov.au/charity/charities/6bf25724-39af-e811-a960-000d3ad24282/profile), endorsed for charity tax concessions. At this time, donations are **not** tax deductible.</sub>
 
-* Disable "Expire user authorization tokens"
-* Select "Any Account" if you are demoing with a team
-* Add extra callback urls (GitHub allows 10 in all, and port wildcards aren't allowed):
-  * http://morph.localhost:3000/users/auth/github/callback through to
-    http://morph.localhost:3005/users/auth/github/callback, one for each `WEB_PORT` a checkout or worktree may use
-    (the address `make status` gives)
-  * http://0.0.0.0:3000/users/auth/github/callback  # if you click on the url puma lists on start up
-  * <forwarding url noted above>/users/auth/github/callback
-  * These use `http`, not `https`, as the development server doesn't serve TLS
-* Add an image - you can use the standard logo at `app/assets/images/logo.png` (you can add this after the app is
-  created)
-* If the webhooks are active and being used in production (currently not the case) then you'll also need to:
-  * add a "Webhook secret" for security.
-  * add a "Webhook URL" - the ngrok url with `/github/webhook` on the end
+## Credits
 
-For staging servers, you will need to add the callback url.
-* User settings switch context to Open Australia (if you have sufficient permissions), otherwise you will need to use 
-  an app under your personal or an organisation you have permission for.
-* Navigate to Developer Settings
-* Under GitHub Apps you should have a Morph.io app
-* Click Edit and scroll down to the "Identifying and authorizing users" section
-* Click "Add Callback URL" if your url is not already present, eg:
-  * `https://morph-staging.thesite.info/users/auth/github/callback`
+Made with ❤️ by the [OpenAustralia Foundation](https://oaf.org.au) for you.
 
-Next you'll need to fill in some values in the `.env` file which come from the GitHub App that you've just created.
+<a id="copyright--license"></a>
 
-* `GITHUB_APP_ID` - Look for "App ID" near the top of the page. This should be an integer
-* `GITHUB_APP_NAME` - Look for "Public link". The name is what appears after "https://github.com/settings/apps/". 
-  It's essentially a url happy version of the name you gave the app.
-* `GITHUB_APP_CLIENT_ID` - Look for "Client ID" near the top of the page.
-* `GITHUB_APP_CLIENT_SECRET` - Go to "Generate a new client secret".
-* `GITHUB_APP_INSTALLED_BY` - A user that has installed the app (used by tests)
+## Licence
 
-Also, a private key for the GitHub app is needed. 
-This can be generated by clicking the "Generate a private key" button and will be automatically downloaded. 
-Move and rename it to `config/morph-github-app.private-key.pem`.
-
-For the staging server it will need to be copied to: 
-`deploy@morph-staging:/var/www/shared/config/morph-github-app.private-key.pem`
-And it should have permission 0600 and be owned by deploy user.
-You may have to add write perms to this file first using
-`chmod +w /var/www/shared/config/morph-github-app.private-key.pem`,
-if the staging server is a clone of production as otherwise you won't be able to update it.
-
-#### In a second checkout or worktree
-
-`bin/setup` gives a new checkout a `.env` copied from `env-example`, so its `GITHUB_APP_*` values are placeholders
-and signing in fails with a 404 from GitHub (the URL shows `client_id=xxxxxxxxxxxxxxxxxxxx`). Copy the
-`GITHUB_APP_*` lines from your main checkout's `.env`, and its `config/morph-github-app.private-key.pem`, then
-`make up` again so Rails picks them up. Give each checkout a `WEB_PORT` from 3000 to 3005, which the app's
-callback URLs cover (see "Creating Github Application").
-
-Now set up the databases, unless the `web` container or `make setup` already has:
-
-    make setup
-
-Now you can start the server
-
-    bundle exec dotenv foreman start
-
-and point your browser at [http://127.0.0.1:3000](http://127.0.0.1:3000)
-
-To get started, log in with GitHub. There is a simple admin interface
-accessible at [http://127.0.0.1:3000/admin](http://127.0.0.1:3000/admin). To
-access this, run the following to give your account admin rights:
-
-    bundle exec rake app:promote_to_admin
-
-## Testing
-
-`make test` runs the specs CI runs, in the web container. See [TESTING.md](TESTING.md) for automated and manual
-testing instructions.
-
-### Guard Livereload
-
-We use Guard and Livereload so that whenever you edit a view in development the web page gets automatically reloaded. 
-It's a massive time saver when you're doing design or lots of work in the view. To make it work run
-
-    bundle exec guard
-
-Guard will also run tests when files change. See [TESTING.md](TESTING.md) for
-how to control which tests are run.
-
-### Mail in development
-
-By default in development mails are sent to [Mailcatcher](http://mailcatcher.me/). To install
-
-    gem install mailcatcher
-
-## Rubymine specific advice
-
-### Disable Spring in RubyMine:
-
-Under Run → Edit Configurations → your RSpec configuration,
-set Environment variable: DISABLE_SPRING=1
-
-## Deploying to production
-
-This section will not be relevant to most people. It will however be relevant if you're deploying to a production
-server.
-
-To deploy morph.io to production, normally you'll just want to deploy using Capistrano:
-
-    cap production deploy
-
-Read the [provisioning README](provisioning/README.md) for details of how to provision from updated ansible playbooks.
-
-# Copyright & License
-
-Copyright OpenAustralia Foundation Limited. Licensed under the Affero GPL. See LICENSE file for more details.
+Copyright OpenAustralia Foundation Limited. Licensed under the Affero GPL. See the [LICENSE](LICENSE) file for more details.
