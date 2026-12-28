@@ -176,7 +176,7 @@ the web container with `make shell` (see the Apple Silicon section below and
 ADR 0006). The `make` targets elsewhere in this file are typed on the host, and
 those for tests, linting, Sorbet and the console run in the web container.
 
-`README.md` has the full walkthrough for creating the GitHub App and filling in
+`docs/development.md` has the full walkthrough for creating the GitHub App and filling in
 the `GITHUB_APP_*` values in `.env`. The private key it tells you to save to
 `config/morph-github-app.private-key.pem` is what gates the GitHub-integration
 specs (along with `GITHUB_APP_INSTALLED_BY`), so tests behave differently
@@ -186,7 +186,7 @@ A new checkout or worktree gets those values as `env-example`'s placeholders
 (`xxxx...`), so sign-in fails with a 404 from GitHub. Before starting the app
 or running the GitHub specs, check they're set. If they're not, ask the human
 to copy the `GITHUB_APP_*` lines and the private key from their main checkout,
-and to add the worktree's callback URL to the app (README, "In a second
+and to add the worktree's callback URL to the app (`docs/development.md`, "In a second
 checkout or worktree"). Don't print the values while checking.
 
 ## Running the tests
@@ -312,7 +312,7 @@ Check for security updates with `bundle exec ruby-audit` and
 ## Apple Silicon
 
 Native macOS development is unsupported. Use the containerised dev environment
-(`make up` or the devcontainer). `README.md` ("Developing on macOS
+(`make up` or the devcontainer). `docs/development.md` ("Developing on macOS
 (Apple silicon)") has the setup steps and
 `docs/adr/0006-containerised-dev-environment-via-devcontainer.md` has the
 reasons. If a container refuses to start naming an SSH path, the comments in
@@ -334,7 +334,7 @@ Specific to this repository:
   change together, not gatekeeping it.
 - Checks live in `.github/workflows/`, so those are the ones that have to pass
   before a pull request comes out of draft.
-- `README.md` sets coding standards worth honouring beyond RuboCop: keep
+- `docs/development.md` sets coding standards worth honouring beyond RuboCop: keep
   methods short, keep files under about 400 lines, and comment why rather than
   what. `spec/models/scraper_spec.rb` is the worked example of splitting a file
   that got too big.
