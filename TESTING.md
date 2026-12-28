@@ -1,7 +1,7 @@
 TESTING
 =======
 
-If you're running guard (see the "Guard Livereload" section in `README.md`) the tests will also automatically run when you change a file.
+If you're running guard (see the "Guard Livereload" section in `docs/development.md`) the tests will also automatically run when you change a file.
 
 By default, RSpec will skip tests that have been tagged as being slow.
 To change this behaviour, add the following to your `.env`:
@@ -15,7 +15,7 @@ To stop Rspec from running these tests, add the following to your `.env`:
 
     DONT_RUN_DOCKER_TESTS=1
 
-Github integration requires "config/morph-github-app.private-key.pem" to be present (see `README.md`)
+Github integration requires "config/morph-github-app.private-key.pem" to be present (see "Creating GitHub application" in `docs/development.md`)
 You can force the test to be excluded by setting
 
     DONT_RUN_GITHUB_TESTS=1

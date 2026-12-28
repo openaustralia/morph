@@ -19,7 +19,6 @@
   <a href="https://github.com/openaustralia/morph/actions/workflows/ruby.yml"><img src="https://github.com/openaustralia/morph/actions/workflows/ruby.yml/badge.svg" alt="CI status"></a>
   <a href="https://qlty.sh/gh/openaustralia/projects/morph"><img src="https://qlty.sh/gh/openaustralia/projects/morph/maintainability.png" alt="Maintainability"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-AGPL--3.0-555555?style=flat-square" alt="Licence: AGPL 3.0"></a>
-  <a href="#contributing"><img src="https://img.shields.io/badge/contributions-welcome-6b8e23?style=flat-square" alt="Contributions welcome"></a>
 </p>
 
 ## Introduction
