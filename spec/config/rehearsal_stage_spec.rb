@@ -40,6 +40,16 @@ describe "Capistrano stages" do # rubocop:disable RSpec/DescribeClass
     recorder
   end
 
+  # The stand-in tasks below must not reach the shared Rake application: the task specs
+  # only load the app's tasks when it is empty
+  around do |example|
+    original_application = Rake.application
+    Rake.application = Rake::Application.new
+    example.run
+  ensure
+    Rake.application = original_application
+  end
+
   before do
     allow(ENV).to receive(:fetch).and_call_original
     allow(ENV).to receive(:fetch).with("STAGING_DEPLOY_TO").and_return("staging.example.invalid")
@@ -70,6 +80,11 @@ describe "Capistrano stages" do # rubocop:disable RSpec/DescribeClass
       data_dir = stage_settings("rehearsal").settings[:scrapers_data_dir]
       expect(data_dir).to eq("/srv/www/data/scrapers")
       expect(data_dir).not_to start_with("/srv/www/rehearsal")
+    end
+
+    it "makes that link before Capistrano creates the linked directories" do
+      task_file = Rails.root.join("lib/capistrano/tasks/scrapers_data_dir.cap").read
+      expect(task_file).to include('before "deploy:check:linked_dirs", "deploy:link_scrapers_data_dir"')
     end
 
     it "skips the post-deploy queue fix, which would run real scrapers from a restored database" do

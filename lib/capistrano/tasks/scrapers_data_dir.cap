@@ -1,3 +1,4 @@
+# typed: strict
 # frozen_string_literal: true
 
 # The SQLite scraper data lives in one data directory outside every stage, for
@@ -36,6 +37,7 @@ namespace :deploy do
     end
   end
 
-  before "deploy:check:make_linked_dirs", "deploy:link_scrapers_data_dir"
+  # Must run before linked_dirs, which creates shared/db/scrapers as a real directory if nothing is there
+  before "deploy:check:linked_dirs", "deploy:link_scrapers_data_dir"
 end
 # :nocov:
