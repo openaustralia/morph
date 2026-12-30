@@ -1,11 +1,11 @@
-# NOTE - copy docker-compose.override.yml-example to docker-compose.override.yml if you want
-# fixed rather than random ports on the host for services below
-# or to override other configuration
+# Copy to compose.override.yaml in the repo root to customise the stack in .devcontainer/compose.yaml. Host ports
+# don't need this: set them in .env (see "Port clashes" in AGENTS.md). The dev container doesn't read this file.
 
-# Copy the ruby-service definition from docker-compose.yml
+# Copy the ruby-service definition from .devcontainer/compose.yaml
 x-ruby-service: &ruby-service
   build:
     context: .
+    dockerfile: .devcontainer/Dockerfile
     args:
       UID: ${UID:-1000}
       GID: ${GID:-1000}

@@ -19,12 +19,11 @@ if [ "${1}" == "bin/rails" ] && [ "${2}" == "server" ]; then
             rm -f /app/tmp/pids/server.pid
         fi
     fi
-    bin/rails db:create db:migrate
-    # FIXME: later rails equivalent: bin/rails db:prepare
+    bin/setup --skip-server --keep-logs
 fi
 
 # Docker Desktop hands the forwarded host SSH agent socket over root-owned, so
-# claim it for deploy or Capistrano can't authenticate (see docker-compose.yml).
+# claim it for deploy or Capistrano can't authenticate (see .devcontainer/compose.yaml).
 if [ -S /tmp/ssh-agent.sock ] && [ ! -O /tmp/ssh-agent.sock ]; then
     sudo chown deploy /tmp/ssh-agent.sock
 fi

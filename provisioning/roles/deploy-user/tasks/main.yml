@@ -11,30 +11,86 @@
     uid: 4243
     group: deploy
 
-- name: download pubkey from GitHub and placed as authorized_keys
-  get_url:
-    url: "https://github.com/{{ item }}.keys"
-    dest: "/tmp/{{ item }}.github_authorized_keys"
+- name: Refuse to manage authorized_keys without a populated ssh_users list
+  assert:
+    that:
+      - ssh_users is defined
+      - ssh_users | length > 0
+    fail_msg: >-
+      ssh_users is empty or undefined. Refusing to apply exclusive
+      authorized_keys, which would lock everyone out of deploy and root.
+
+# Fetched once from the controller, not once per host. A failed fetch (GitLab answers an unknown
+# username with a 403 challenge page, not a 404) is recorded rather than raised, so the check below
+# names the person and the HTTP status. any_errors_fatal makes that check stop every host.
+- name: Fetch SSH public keys for permitted users
+  uri:
+    url: "{{ ssh_keys_base_url }}/{{ item }}.keys"
+    return_content: true
+  failed_when: false
+  vars:
+    ansible_python_interpreter: "{{ ansible_playbook_python }}"
   delegate_to: localhost
   become: false
-  # Download for real even in check mode, so the file lookups below can read
-  # the result. It only writes to /tmp on the machine running Ansible.
+  run_once: true
+  loop: "{{ ssh_users }}"
+  register: ssh_keys_fetched
+  # Fetch for real even in check mode, so the keys below can be built from the result.
   check_mode: false
-  with_items: "{{ github_users }}"
 
-- name: Create authorized_keys for deploy from the file that just downloaded
-  authorized_key:
-    user: deploy
-    key: "{{ lookup('file', '/tmp/{{ item }}.github_authorized_keys') }}"
-    comment: "{{ item }}"
-  with_items: "{{ github_users }}"
+# Only plain ssh-ed25519 keys are authorised. RSA, ECDSA and DSA keys are dropped here, not in sshd.
+# Hardware (sk-ssh-ed25519) keys are left out too, for now: the server runs OpenSSH 7.2 and they
+# need 8.2. Revisit (openaustralia/morph#1636) once the host is upgraded.
+# Each line is cut to its type and key, so a key's comment from GitLab is never templated or kept.
+- name: Start with no ed25519 keys collected
+  set_fact:
+    ssh_ed25519_keys_by_user: {}
 
-- name: Create authorized_keys for root from the file that just downloaded
+- name: Keep only the ed25519 keys of each permitted user
+  set_fact:
+    ssh_ed25519_keys_by_user: >-
+      {{ ssh_ed25519_keys_by_user | combine({
+        item.item: (item.content | default('')).splitlines()
+          | map('trim')
+          | select('match', '^ssh-ed25519 ')
+          | map('regex_replace', '^(ssh-ed25519 [^ ]+).*$', '\1')
+          | list
+      }) }}
+  loop: "{{ ssh_keys_fetched.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+
+- name: Refuse to continue if any permitted user has no ed25519 key
+  assert:
+    that:
+      - ssh_ed25519_keys_by_user[item] | length > 0
+    fail_msg: >-
+      {{ item }} has no ed25519 SSH key at {{ ssh_keys_base_url }}/{{ item }}.keys (HTTP status
+      {{ (ssh_keys_fetched.results | selectattr('item', 'equalto', item) | first).status | default('none') }}).
+      Refusing to apply exclusive authorized_keys, which would lock them out.
+      Add an ed25519 key, or check the username.
+    quiet: true
+  any_errors_fatal: true
+  loop: "{{ ssh_users }}"
+
+# exclusive: true makes this list the whole truth for deploy and root, so keys of anyone removed
+# from ssh_users, and any RSA key, are taken off the server on the next run.
+- name: Set authorized_keys for deploy and root (only listed ssh_users)
   authorized_key:
-    user: root
-    key: "{{ lookup('file', '/tmp/{{ item }}.github_authorized_keys') }}"
-    comment: "{{ item }}"
-  with_items: "{{ github_users }}"
+    user: "{{ item }}"
+    exclusive: true
+    key: "{{ ssh_user_keys | trim }}"
+  vars:
+    # One string, because exclusive: true applies to a single task's whole key list.
+    ssh_user_keys: |-
+      {% for user in ssh_users -%}
+      {% for line in ssh_ed25519_keys_by_user[user] %}
+      {{ line }} {{ user }}
+      {% endfor %}
+      {% endfor %}
+  loop:
+    - deploy
+    - root
   register: add_authorized_keys
 
 - name: Only allow ssh access with keys

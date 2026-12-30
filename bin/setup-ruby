@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Installs the Ruby in .ruby-version with mise (preferred) or rbenv.
+# bin/setup can't install Ruby itself, as it needs Ruby to run.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+if command -v mise >/dev/null; then
+  install_ruby() { mise trust && mise install; }
+elif command -v rbenv >/dev/null; then
+  install_ruby() { rbenv install --skip-existing; }
+else
+  echo "Install mise (https://mise.jdx.dev) or rbenv first" >&2
+  exit 1
+fi
+
+# GCC 15 compiles as C23 by default, which Ruby 3.0's generated code doesn't build under, so retry with an older GCC.
+older_gcc() {
+  local major n
+  major=$(gcc -dumpversion 2>/dev/null | cut -d. -f1)
+  [ "${major:-0}" -ge 15 ] || return 1
+  for ((n = major - 1; n >= 9; n--)); do
+    command -v "gcc-$n" >/dev/null && { echo "gcc-$n"; return; }
+  done
+  return 1
+}
+
+if ! install_ruby; then
+  cc=$(older_gcc) || exit 1
+  echo "Retrying with $cc, as GCC 15 and later can't build older Rubies" >&2
+  CC=$cc install_ruby
+fi

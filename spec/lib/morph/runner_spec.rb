@@ -318,7 +318,8 @@ describe Morph::Runner do
       Dir.chdir(run.repo_path) do
         system "git init -q ."
         system "git add ."
-        system "git commit -q -m 'Initial commit'"
+        # The containers have no git identity, and without one the commit fails
+        system "git -c user.name=Test -c user.email=test@example.com commit -q -m 'Initial commit'"
       end
       # Ensure the database paths exist
       FileUtils.mkdir_p(File.dirname(run.database.sqlite_db_path))
