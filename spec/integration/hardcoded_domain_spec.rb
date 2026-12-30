@@ -53,6 +53,7 @@ describe "Hardcoded domain references", type: :request do
       "/admin/owners/:id/edit", # FIXME: undefined method `inputs' for #<ActiveAdmin::ResourceDSL:0x000060e57f6c4d80>
       "/sync/refetch", # FIXME: Html response status 400 (params needed?)
       "/*id/data", # FIXME: Html response status 401 (params and an sqlite db needed?)
+      "/api/scrapers/*id", # JSON only, needs an admin API key rather than a session (401)
       "/scrapers/github_form", # FIXME: Couldn't find Owner without an ID (id required?)
       "/*id/settings" # FIXME: later - some wierd permission error that doesnt happen in practice (ActiveRecord::RecordNotFound)
     ]

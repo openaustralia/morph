@@ -194,6 +194,13 @@ module Morph
       []
     end
 
+    # Empty if the table doesn't exist or the database can't be read
+    sig { params(table: String).returns(T::Array[String]) }
+    def column_names(table)
+      rows = sql_query_safe(%{PRAGMA table_info("#{table.gsub('"', '""')}")})
+      (rows || []).map { |row| row["name"] }
+    end
+
     # Total number of records across all tables
     sig { returns(Integer) }
     def sqlite_total_rows

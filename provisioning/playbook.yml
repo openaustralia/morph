@@ -12,6 +12,10 @@
 # To run in staging:
 # ansible-playbook --user=root -i provisioning/inventory/staging.py provisioning/playbook.yml
 #
+# Before the first run after the deploy-user change: the play connects as root, and root's
+# authorized_keys is exclusive to the ssh_users in group_vars/all.yml (ed25519 keys on GitLab).
+# Make sure the key you connect with is one of them, and try --check --diff first.
+#
 # Run this from the root directory so that it picks up the ansible.cfg
 # and so knows where to look for the ansible vault password
 

@@ -79,12 +79,15 @@ jobs:
 
       - name: Run rspec
         run: DONT_RUN_DOCKER_TESTS=1 RUN_SLOW_TESTS=1 DONT_RUN_GITHUB_TESTS=1 bundle exec rspec spec -fd
-      
-      - uses: qltysh/qlty-action/coverage@v1
+
+      - name: Upload coverage to Qlty
+        # Dependabot and fork runs get no repository secrets, so the upload can't sign in
+        if: github.actor != 'dependabot[bot]' && !(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository)
+        uses: qltysh/qlty-action/coverage@56bee2d751c94b7bd8de22f64c9b5f398048e13f # v2.8.1
         with:
           token: ${{ secrets.QLTY_COVERAGE_TOKEN }}
           files: coverage/coverage.json
-          
+
   lint:
     # Pinned until the move to the new server; revisit then (#1610)
     runs-on: ubuntu-24.04
