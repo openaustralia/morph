@@ -1,10 +1,11 @@
 # Backing services, included by compose.yaml and used alone by `make ci-services-up`.
 services:
-  # Production has elasticsearch: 7.17.6
+  # Single node with security off, matching the new server. For local and CI use only.
   elasticsearch:
-    image: elasticsearch:7.17.7
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.19.24
     environment:
       - "discovery.type=single-node"
+      - "xpack.security.enabled=false"
       - "ES_JAVA_OPTS=-Xms512m -Xmx512m"
     networks:
       - network

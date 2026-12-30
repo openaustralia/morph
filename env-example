@@ -59,6 +59,9 @@ MYSQL_HOST=127.0.0.1
 # If elasticsearch isn't reachable on the default url, point ELASTICSEARCH_URL
 # at the right place
 #ELASTICSEARCH_URL=http://localhost:9200
+# Asks Elasticsearch 8 (what make services-up runs) for 7.x-compatible responses, as on the new server.
+# It needs config/initializers/searchkick.rb: without that, indexing fails with a 400.
+ELASTIC_CLIENT_APIVERSIONING=true
 
 # This secret key is used for verifying the integrity of signed cookies.
 # If you change this key, all old signed cookies will become invalid!
