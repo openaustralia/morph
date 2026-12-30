@@ -497,7 +497,7 @@ GEM
     puma (6.6.1)
       nio4r (~> 2.0)
     racc (1.8.1)
-    rack (2.2.24)
+    rack (2.2.26)
     rack-livereload (0.3.17)
       rack
     rack-mini-profiler (3.0.0)
