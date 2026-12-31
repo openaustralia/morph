@@ -20,10 +20,9 @@
 .row
   .col-sm-9
     %h3.section#github Sign in with GitHub
-    :markdown
-      #{render "github.md"}
+    = render "github"
   .col-sm-3
-    = improve_button "Improve this section", "_github.md"
+    = improve_button "Improve this section", "_github.html.haml"
 
 .row
   .col-sm-9
@@ -35,47 +34,41 @@
 .row
   .col-sm-9
     %h3.section#libraries Using any library in your scraper
-    :markdown
-      #{render "libraries.md"}
+    = render "libraries"
   .col-sm-3
-    = improve_button "Improve this section", "_libraries.md"
+    = improve_button "Improve this section", "_libraries.html.haml"
 
 .row
   .col-sm-9
     %h3.section#run-locally Testing your scraper locally
-    :markdown
-      #{render "run_locally.md"}
+    = render "run_locally"
   .col-sm-3
-    = improve_button "Improve this section", "_run_locally.md"
+    = improve_button "Improve this section", "_run_locally.html.haml"
 
 .row
   .col-sm-9
     %h3.section#limits Usage limits
-    :markdown
-      #{render "limits.md"}
+    = render "limits"
   .col-sm-3
-    = improve_button "Improve this section", "_limits.md"
+    = improve_button "Improve this section", "_limits.html.haml"
 
 .row
   .col-sm-9
     %h3.section#watching Watching scrapers for errors
-    :markdown
-      #{render "watching.md"}
+    = render "watching"
   .col-sm-3
-    = improve_button "Improve this section", "_watching.md"
+    = improve_button "Improve this section", "_watching.html.haml"
 
 .row
   .col-sm-9
     %h3.section#open-downloads See who is using the data
-    :markdown
-      #{render "open_downloads.md"}
+    = render "open_downloads"
   .col-sm-3
-    = improve_button "Improve this section", "_open_downloads.md"
+    = improve_button "Improve this section", "_open_downloads.html.haml"
 
 .row
   .col-sm-9
     %h3.section#responsibility Your responsibility
-    :markdown
-      #{render "responsibility.md"}
+    = render "responsibility"
   .col-sm-3
-    = improve_button "Improve this section", "_responsibility.md"
+    = improve_button "Improve this section", "_responsibility.html.haml"

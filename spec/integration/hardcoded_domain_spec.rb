@@ -62,7 +62,7 @@ describe "Hardcoded domain references", type: :request do
   let(:legit_references) do
     [
       "morph.io is open source",
-      # remove app/views/static/_introducing.md
+      # remove app/views/static/_introducing.html.haml
       /Unlock real data from websites like.*share morph.io with you/,
       # remove app/views/static/_signed_out_index.html.haml
       "https://morph.io/rezzo",
