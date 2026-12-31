@@ -102,7 +102,7 @@ extra_packages = [
   "rubocop@1.89.0",
   "rubocop-rails@2.36.0",
   "rubocop-rspec@3.10.2",
-  "rubocop-sorbet@0.8.0",
+  "rubocop-sorbet@0.8.9",
 ]
 
 [[plugin]]
@@ -126,7 +126,7 @@ version = "1.89.0"
 extra_packages = [
   "rubocop-rails@2.36.0",
   "rubocop-rspec@3.10.2",
-  "rubocop-sorbet@0.8.0",
+  "rubocop-sorbet@0.8.9",
 ]
 
 [[plugin]]
