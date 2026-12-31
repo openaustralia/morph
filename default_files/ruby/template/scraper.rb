@@ -16,8 +16,8 @@ class Scraper
     page = agent.get("https://example.com")
 
     # Find something on the page using css selectors
-    page.search("h1").each do |h1|
-      value = h1.text.strip
+    page.search("title").each do |title|
+      value = title.text.strip
       # Write out to the sqlite database using scraperwiki library
       ScraperWiki.save_sqlite(["name"], { "name" => value })
     end

@@ -13,8 +13,8 @@ permissions:
 
 jobs:
   rspec:
-    # Pinned until the move to the new server; revisit then (#1610)
-    runs-on: ubuntu-24.04
+    # The same Ubuntu as the new server. Pinned so a new release does not break CI without warning (#1610)
+    runs-on: ubuntu-26.04
     env:
       GITHUB_APP_ID: xxxxxx
       GITHUB_APP_NAME: xxxxxxxxxx
@@ -49,6 +49,8 @@ jobs:
     steps:
       - name: Checkout this repo
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: configure rails database
         run: cp config/database-ci.yml config/database.yml
@@ -56,7 +58,7 @@ jobs:
       - name: Set up MySQL
         run: |
           set -euv
-          sudo /etc/init.d/mysql start
+          sudo systemctl start mysql
           echo
           echo "Creating database"
           sudo mysql -proot -e "CREATE DATABASE ${{ env.DB_DATABASE }};"
@@ -73,7 +75,7 @@ jobs:
         run: make ci-services-up
 
       - name: Install Ruby (version given by .ruby-version) and Bundler
-        uses: ruby/setup-ruby@v1
+        uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1.353.0
         with:
           bundler-cache: true
 
@@ -95,14 +97,16 @@ jobs:
           files: coverage/coverage.json
 
   lint:
-    # Pinned until the move to the new server; revisit then (#1610)
-    runs-on: ubuntu-24.04
+    # The same Ubuntu as the new server. Pinned so a new release does not break CI without warning (#1610)
+    runs-on: ubuntu-26.04
     steps:
       - name: Checkout this repo
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       
       - name: Install Ruby (version given by .ruby-version) and Bundler
-        uses: ruby/setup-ruby@v1
+        uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1.353.0
         with:
           bundler-cache: true
       - name: Rubocop

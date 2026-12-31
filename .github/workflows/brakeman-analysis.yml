@@ -5,15 +5,15 @@ name: Brakeman Scan
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, main2026 ]
   pull_request:
-    branches: [ main ]
+    branches: [ main, main2026 ]
 
 jobs:
   brakeman-scan:
     name: Brakeman Scan
-    # Pinned until the move to the new server; revisit then (#1610)
-    runs-on: ubuntu-24.04
+    # The same Ubuntu as the new server. Pinned so a new release does not break CI without warning (#1610)
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
       security-events: write
@@ -21,11 +21,13 @@ jobs:
     # Checkout the repository to the GitHub Actions runner
     - name: Checkout
       uses: actions/checkout@v4
+      with:
+        persist-credentials: false
 
     # Brakeman statically analyses the code with its own parser, so it
     # doesn't need to run under the same Ruby version as the application
     - name: Setup Ruby
-      uses: ruby/setup-ruby@v1
+      uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1.353.0
       with:
         ruby-version: '3.3'
 
