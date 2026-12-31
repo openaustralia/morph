@@ -24,7 +24,7 @@ def response(context, flow):
   ctx.log.info("host: " + flow.request.pretty_host(hostheader=True) + "path: " + flow.request.path + "response_size/code: " + len(flow.request.content) + " " + flow.response.code)
   
   for env in ['MORPH_URL', 'MITMPROXY_SECRET']:
-    if not env in os.environ:
+    if env not in os.environ:
       print("WARNING:", env, "is not set!")
       return
 
