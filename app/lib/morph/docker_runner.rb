@@ -86,14 +86,12 @@ module Morph
       # Add another label to the created container
       container_labels["io.morph.stage"] = "running"
 
-      # Set up special security profile that allows us run chrome headless
-      # without setting "--no-sandbox"
-      # The documentation on this is non-existent but
-      # the seccomp in the api is not the name of the file but the contents of it
-      # In other words the file is uploaded client side
-      # From https://raw.githubusercontent.com/jfrazelle/dotfiles/master/etc/docker/seccomp/chrome.json
-      # Don't set things in test because it fails on travis for some reason
-      security_opt = Rails.env.test? ? [] : ["seccomp=#{File.read('config/chrome.json')}"]
+      # Security profile that lets us run headless Chrome without "--no-sandbox".
+      # It's Docker's default profile plus one rule at the end for Chrome's sandbox:
+      # https://github.com/moby/profiles/blob/9ee3204f0d0cfa19ca2c6a7b0fcf5a2b353954ae/seccomp/default.json
+      # If containers stop starting after a Docker upgrade, update it from there.
+      # The API wants the contents of the profile, not its file name.
+      security_opt = ["seccomp=#{File.read('config/chrome.json')}"]
 
       host_config = {
         "SecurityOpt" => security_opt,
