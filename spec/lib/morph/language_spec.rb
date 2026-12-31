@@ -38,7 +38,7 @@ describe Morph::Language do
       expect(php.scraper_templates["scraper.php"]).to eq File.read("default_files/php/template/scraper.php")
     end
 
-    it { expect(python.scraper_templates.keys.sort).to eq %w[.python-version platform requirements.txt scraper.py] }
+    it { expect(python.scraper_templates.keys.sort).to eq %w[platform requirements.txt runtime.txt scraper.py] }
 
     it do
       expect(python.scraper_templates["scraper.py"]).to eq File.read("default_files/python/template/scraper.py")
