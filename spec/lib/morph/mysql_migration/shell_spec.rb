@@ -76,6 +76,32 @@ describe Morph::MysqlMigration::Shell do
     end
   end
 
+  describe "#run" do
+    subject(:shell) { described_class.new(connection, executable: executable.path) }
+
+    # Stands in for mysqlsh: prints its process id, then keeps going as a long load does
+    let(:executable) do
+      Tempfile.create("fake-mysqlsh").tap do |file|
+        file.write("#!/bin/sh\necho $$\nexec sleep 20\n")
+        file.chmod(0o700)
+        file.close
+      end
+    end
+
+    after { File.unlink(executable.path) }
+
+    it "stops mysqlsh when it is told to stop" do
+      pid = nil
+      allow($stdout).to receive(:print) do |line|
+        pid = line.to_i
+        raise SignalException, "TERM"
+      end
+
+      expect { Timeout.timeout(5) { shell.run("") } }.to raise_error(SignalException)
+      expect { Process.kill(0, pid) }.to raise_error(Errno::ESRCH)
+    end
+  end
+
   it "builds an upgrade check for 8.4 that reports as JSON" do
     expect(shell.upgrade_check_script).to include('"targetVersion":"8.4.0"', '"outputFormat":"JSON"')
   end

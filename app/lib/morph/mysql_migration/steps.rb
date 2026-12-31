@@ -124,11 +124,13 @@ module Morph
           admin = target.client(database: nil)
           TargetGuard.check_server_name!(admin)
           restorer = Restore.new(admin, database: target.database)
-          FileUtils.rm_f(@config.scrub_progress_path) # a fresh restore starts the scrub over
           report["local_infile_enabled"] = restorer.local_infile_enabled?
           warn "local_infile is off on the target: loadDump needs it on" unless report.data["local_infile_enabled"]
           shell = shell_for(target)
-          restorer.create_database unless dry_run
+          unless dry_run
+            restorer.create_database
+            forget_earlier_progress
+          end
           shell.run(load_script(shell, target, load_ddl: true, load_data: false, dry_run: dry_run))
           report["converted_tables"] = restorer.convert_empty_tables unless dry_run
           shell.run(load_script(shell, target, load_ddl: false, load_data: true, dry_run: dry_run))
@@ -306,6 +308,13 @@ module Morph
           # restore only loads into an empty database, so progress left by an earlier restore is always stale
           reset_progress: true
         )
+      end
+
+      # A fresh restore starts the scrub and the backfill over. MySQL Shell would otherwise skip the slices an earlier
+      # practice backfill finished, although the new database does not have them.
+      sig { void }
+      def forget_earlier_progress
+        FileUtils.rm_f([@config.scrub_progress_path, *Dir[progress_file("backfill-*")]])
       end
 
       sig { params(name: String).returns(String) }

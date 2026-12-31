@@ -178,8 +178,10 @@ Check you are on `morph2026` first. Never do this on the live server.
    because MySQL Shell cannot resume a dump. The archive covers every id up to
    the highest at the time, retained rows included. That overlaps the cutover
    dump on purpose, so there is no gap, and the load replaces rows by id.
-   Run it again close to cutover to top up if cutover is more than 30 days
-   after the first run, since the cutover dump keeps a run only for 30 days.
+   **Always run it once more in the window**, after the freeze and before the dump.
+   It only adds the lines written since the last run. Without it, a run that was
+   still going when the archive finished could have lines in neither the archive nor
+   the dump.
 3. In the window: `rake mysql_migration:dump` writes every table, with
    `log_lines` filtered to runs created in the last 30 days plus each scraper's
    last 3 successful and last 3 unsuccessful runs (the rule of
@@ -263,7 +265,9 @@ Check you are on `morph2026` first. Never do this on the live server.
 7. After cutover: `rake mysql_migration:backfill_log_lines` loads the archive
    into the existing table, one slice at a time. Each run is one nightly slot: run
    it in the off-peak window and stop it in the morning, because progress files let
-   it resume and re-loading a slice is harmless. Copy the manifest from the machine
+   it resume and re-loading a slice is harmless. A fresh restore
+   deletes those progress files, so a practice backfill cannot make the real one
+   skip slices. Copy the manifest from the machine
    that made the archive first. For the length of the run it turns `local_infile`
    on with `SET GLOBAL local_infile = 1`, and it turns it off again with
    `SET GLOBAL local_infile = 0` when the run ends, whether it finishes, fails or is

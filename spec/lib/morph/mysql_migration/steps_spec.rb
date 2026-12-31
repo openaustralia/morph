@@ -238,13 +238,35 @@ describe Morph::MysqlMigration::Steps do
     end
   end
 
-  it "starts the scrub over after a fresh restore" do
-    FileUtils.mkdir_p(File.dirname(config.scrub_progress_path))
-    File.write(config.scrub_progress_path, "{}")
+  context "with progress left by an earlier practice" do
+    let(:backfill_progress) { File.join(dir, "reports", "load-progress-backfill-ids-1-2.json") }
+    let(:left_over) { [config.scrub_progress_path, backfill_progress].select { |path| File.exist?(path) } }
 
-    steps.restore(dry_run: true)
+    before do
+      FileUtils.mkdir_p(File.dirname(backfill_progress))
+      [config.scrub_progress_path, backfill_progress].each { |path| File.write(path, "{}") }
+    end
 
-    expect(File.exist?(config.scrub_progress_path)).to be false
+    it "forgets it after a real restore" do
+      restorer = instance_double(Morph::MysqlMigration::Restore, local_infile_enabled?: true, create_database: nil, convert_empty_tables: [], collation_problems: [])
+      allow(Morph::MysqlMigration::Restore).to receive(:new).and_return(restorer)
+
+      steps.restore
+
+      expect(left_over).to be_empty
+    end
+
+    it "keeps it on a dry run" do
+      steps.restore(dry_run: true)
+
+      expect(left_over.size).to eq 2
+    end
+
+    it "keeps it when the restore is refused" do
+      expect { steps.restore }.to raise_error(/already has tables/)
+
+      expect(left_over.size).to eq 2
+    end
   end
 
   describe "#backfill_log_lines" do

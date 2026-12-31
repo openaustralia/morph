@@ -92,6 +92,9 @@ module Morph
               output << line
             end
             status = wait.value
+          ensure
+            # If this process is told to stop, mysqlsh would otherwise carry on loading, and popen2e would wait for it
+            stop(wait)
           end
           raise "mysqlsh failed (exit #{status&.exitstatus.inspect}) against #{@connection}" unless status&.success?
           raise "mysqlsh did not reach the end of the script against #{@connection}" unless output.include?(OK_MARKER)
@@ -102,6 +105,13 @@ module Morph
       # :nocov:
 
       private
+
+      sig { params(wait: Process::Waiter).void }
+      def stop(wait)
+        Process.kill("TERM", wait.pid) if wait.alive?
+      rescue Errno::ESRCH
+        nil # it finished in the meantime
+      end
 
       sig { params(statements: T::Array[String]).returns(String) }
       def script(statements)
