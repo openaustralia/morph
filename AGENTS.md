@@ -255,6 +255,11 @@ bundle exec rubocop
 bundle exec haml-lint
 ```
 
+Views are written in Haml. Name new views and partials `.html.haml`, not `.html.erb`, and put Markdown text under a
+`:markdown` filter. The one exception is the plain text alert email, `alert_email.text.erb`. Leave extensions out when
+you call `render` (`render "github"`, not `render "github.md"`), because Rails 7.0 can't find a partial with a dot in
+its name.
+
 Views are checked by haml-lint rather than RuboCop, which is why RuboCop's
 Sorbet cops exclude `app/views/**/*`.
 
