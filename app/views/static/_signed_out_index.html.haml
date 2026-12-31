@@ -45,8 +45,7 @@
   .container
     .row
       .col-md-10.col-md-offset-1.col-lg-8.col-lg-offset-2
-        :markdown
-          #{render "introducing.md"}
+        = render "introducing"
 
         = link_to "Get started", user_github_omniauth_authorize_path, class: "call-to-action btn btn-default btn-lg"
 

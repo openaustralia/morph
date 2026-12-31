@@ -1,0 +1,5 @@
+# Has mise read Ruby's version from .ruby-version, as rbenv does, so the host's Ruby is set in one place.
+# The Docker image pins the same version in .devcontainer/Dockerfile.
+# mise asks you to trust this file once per checkout, which `make setup` does.
+[settings]
+idiomatic_version_file_enable_tools = ["ruby"]

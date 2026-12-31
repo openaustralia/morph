@@ -4,18 +4,24 @@ on:
   push:
     branches:
       - main
+      # Until the move to the new server. Qlty also needs coverage from here to compare pull requests with.
+      - main2026
   pull_request:
+
+permissions:
+  contents: read
 
 jobs:
   rspec:
-    # Pinned until the move to the new server; revisit then (#1610)
-    runs-on: ubuntu-24.04
+    # The same Ubuntu as the new server. Pinned so a new release does not break CI without warning (#1610)
+    runs-on: ubuntu-26.04
     env:
       GITHUB_APP_ID: xxxxxx
       GITHUB_APP_NAME: xxxxxxxxxx
       GITHUB_APP_CLIENT_ID: xxxxxxxxxxxxxxxxxxxx
       GITHUB_APP_CLIENT_SECRET: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
       ELASTICSEARCH_URL: http://127.0.0.1:9288
+      ELASTIC_CLIENT_APIVERSIONING: "true"
       # WARNING: Don't use this SECRET_KEY_BASE anywhere else!!
       SECRET_KEY_BASE: c788cda5c584f5f4746b5f133dbc10e1fe0c718692358f27ef44cc45b8df4709c999771adb3254ac91b06001851aa0f4a5fa9b5ba44482c7406b6f709e715f37
       DIGITAL_OCEAN_CLIENT_ID: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
@@ -43,6 +49,8 @@ jobs:
     steps:
       - name: Checkout this repo
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: configure rails database
         run: cp config/database-ci.yml config/database.yml
@@ -50,7 +58,7 @@ jobs:
       - name: Set up MySQL
         run: |
           set -euv
-          sudo /etc/init.d/mysql start
+          sudo systemctl start mysql
           echo
           echo "Creating database"
           sudo mysql -proot -e "CREATE DATABASE ${{ env.DB_DATABASE }};"
@@ -67,7 +75,7 @@ jobs:
         run: make ci-services-up
 
       - name: Install Ruby (version given by .ruby-version) and Bundler
-        uses: ruby/setup-ruby@v1
+        uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1.353.0
         with:
           bundler-cache: true
 
@@ -79,21 +87,26 @@ jobs:
 
       - name: Run rspec
         run: DONT_RUN_DOCKER_TESTS=1 RUN_SLOW_TESTS=1 DONT_RUN_GITHUB_TESTS=1 bundle exec rspec spec -fd
-      
-      - uses: qltysh/qlty-action/coverage@v1
+
+      - name: Upload coverage to Qlty
+        # Dependabot and fork runs get no repository secrets, so the upload can't sign in
+        if: github.actor != 'dependabot[bot]' && !(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository)
+        uses: qltysh/qlty-action/coverage@56bee2d751c94b7bd8de22f64c9b5f398048e13f # v2.8.1
         with:
           token: ${{ secrets.QLTY_COVERAGE_TOKEN }}
           files: coverage/coverage.json
-          
+
   lint:
-    # Pinned until the move to the new server; revisit then (#1610)
-    runs-on: ubuntu-24.04
+    # The same Ubuntu as the new server. Pinned so a new release does not break CI without warning (#1610)
+    runs-on: ubuntu-26.04
     steps:
       - name: Checkout this repo
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       
       - name: Install Ruby (version given by .ruby-version) and Bundler
-        uses: ruby/setup-ruby@v1
+        uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1.353.0
         with:
           bundler-cache: true
       - name: Rubocop
