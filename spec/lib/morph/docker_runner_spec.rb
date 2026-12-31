@@ -193,10 +193,12 @@ describe Morph::DockerRunner do
         docker_output << [stream, text]
       end
       host_config = c.json["HostConfig"]
+      described_class.attach_to_run(c)
+      # Removes the container, so do it before the expectations in case they fail
+      described_class.finish(c, [])
+
       expect(host_config["Memory"]).to eq(memory)
       expect(host_config["CpuShares"]).to eq(307)
-      described_class.attach_to_run(c)
-      described_class.finish(c, [])
     end
 
     def with_smaller_chunk_size
