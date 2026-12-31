@@ -148,9 +148,7 @@ Once that's done, you'll need to build a new version of the `openaustralia/build
 cd
 git clone https://github.com/openaustralia/buildstep.git`
 cd buildstep
-cp /var/www/current/docker_images/morph-mitmdump/mitmproxy/mitmproxy-ca-cert.pem .
-ln -s Dockerfile.heroku-24  Dockerfile
-docker image build -t openaustralia/buildstep:latest .
+docker image build --build-arg STACK_VERSION=24 -t openaustralia/buildstep:latest .
 ```
 
 You should now be able to see in `docker image list --all` that your new image is ready.
