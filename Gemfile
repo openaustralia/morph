@@ -42,7 +42,7 @@ gem "haml-rails"
 gem "octokit", "~> 4.0"
 # Because we need the fix
 # https://github.com/omniauth/omniauth-github/pull/84/commits/f367321bcf14a57cc9d501375ffebaba8062f449
-gem "omniauth-github", "~> 1.4.0"
+gem "omniauth-github", "~> 2.0.1"
 
 # 7.3.6 is the first release with Ruby 3.4 fixes and the last line that allows Rails 7.0
 # (Sidekiq 8 needs rack 3). It needs Redis 6.2 or later (#1559, #1564).
