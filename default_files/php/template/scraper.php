@@ -15,8 +15,8 @@ $page = $browser->get("https://example.com");
 // Find something on the page using css selectors
 $dom = HtmlDom::fromString($page->html);
 
-foreach($dom->find("h1") as $h1) {
-    $value = trim($h1->plaintext);
+foreach($dom->find("title") as $title) {
+    $value = trim($title->plaintext);
     // Write out to the sqlite database using scraperwiki library
     scraperwiki::save(['name'], ['name' => $value]);
 }

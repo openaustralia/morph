@@ -21,20 +21,20 @@ my $content = $response->decoded_content;
 my $tb = HTML::TreeBuilder->new_from_content($content);
 
 # Find something on the page using css selectors
-my @h1s = $tb->look_down(_tag => 'h1');
+my @titles = $tb->look_down(_tag => 'title');
 
 # Open a database handle
 my $dt = Database::DumpTruck->new({dbname => 'data.sqlite', table => 'data'});
 
 # Write out to the sqlite database
-foreach my $h1 (@h1s) {
-    my $value = $h1->as_text();
+foreach my $title (@titles) {
+    my $value = $title->as_text();
     $value =~ s/^\s+|\s+$//g; # trim whitespace
     $dt->insert([{name => $value}]);
 }
 
 # An arbitrary query against the database
-if (@h1s) {
+if (@titles) {
     my $rows = $dt->execute("SELECT rowid AS id, name FROM data ORDER BY rowid desc LIMIT 3");
     foreach my $row (@$rows) {
         print "$row->{id}: $row->{name}\n";
