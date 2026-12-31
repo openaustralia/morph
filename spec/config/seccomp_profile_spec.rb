@@ -3,7 +3,7 @@
 
 require "spec_helper"
 
-describe "config/chrome.json seccomp profile" do
+describe "config/chrome.json seccomp profile" do # rubocop:disable RSpec/DescribeClass
   let(:profile) { JSON.parse(Rails.root.join("config/chrome.json").read) }
 
   # Docker's default profile only allows these with extra capabilities. Without
