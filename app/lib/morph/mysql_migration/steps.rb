@@ -152,6 +152,8 @@ module Morph
           target = @config.target
           client = target.client
           TargetGuard.check_server_name!(client)
+          raise "refusing to backfill: this database has been scrubbed, and the archive holds real log lines" if Scrub.scrubbed?(client)
+
           shell = shell_for(target)
           report["slices"] = manifest.slices.size
           local_infile = LocalInfile.new(client)

@@ -44,6 +44,12 @@ module Morph
         @text_timings = T.let(nil, T.nilable(T::Hash[String, Float]))
       end
 
+      # Whether this database has been scrubbed. It looks at owners because that table is small and is scrubbed first.
+      sig { params(client: T.untyped).returns(T::Boolean) }
+      def self.scrubbed?(client)
+        client.query("SELECT 1 FROM owners WHERE email = CONCAT('owner-', id, '@example.invalid') LIMIT 1").any?
+      end
+
       sig { void }
       def check_allowed!
         raise ScrubRefused, "refusing to scrub: MORPH_REHEARSAL is not \"true\", so this is not a rehearsal environment" unless @config.rehearsal?

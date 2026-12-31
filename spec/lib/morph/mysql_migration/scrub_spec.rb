@@ -64,6 +64,20 @@ describe Morph::MysqlMigration::Scrub do
     end
   end
 
+  describe ".scrubbed?" do
+    before { create(:user, email: "someone@example.com") }
+
+    it "is false before the scrub" do
+      expect(described_class.scrubbed?(client)).to be false
+    end
+
+    it "is true after the scrub" do
+      scrub.run!(client)
+
+      expect(described_class.scrubbed?(client)).to be true
+    end
+  end
+
   describe "#run!" do
     let!(:first) { create(:user, email: "first@example.com", access_token: "token-one", api_key: "key-one", remember_token: "remember-one") }
     let!(:second) { create(:user, email: "second@example.com", access_token: "token-two", api_key: "key-two", remember_token: nil) }

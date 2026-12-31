@@ -265,6 +265,23 @@ describe Morph::MysqlMigration::Steps do
       expect { steps.backfill_log_lines }.to raise_error(/no archive manifest/)
     end
 
+    context "when the database has been scrubbed" do
+      before do
+        archived_one_slice
+        create(:user).tap { |owner| owner.update_columns(email: "owner-#{owner.id}@example.invalid") } # rubocop:disable Rails/SkipsModelValidations
+      end
+
+      it "refuses" do
+        expect { steps.backfill_log_lines }.to raise_error(/has been scrubbed/)
+      end
+
+      it "loads nothing" do
+        expect { steps.backfill_log_lines }.to raise_error(/has been scrubbed/)
+
+        expect(shell.scripts).to be_nil
+      end
+    end
+
     it "loads each archived slice without DDL, with few threads, through a progress file" do
       archived_one_slice
 

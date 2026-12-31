@@ -5,7 +5,7 @@ Tooling for #1588, part of #1579. It moves the MySQL 5.7 data to MySQL 8.4 with
 older `log_lines` to S3 for backfill after cutover, scrubs the restored copy on
 the rehearsal server, and verifies the result. ADR 0003 records the decisions.
 
-All of it lives on the `feature/1579-new-server` branch and runs on the new
+All of it lives on the `main2026` branch and runs on the new
 (rehearsal) server, because it needs MySQL Shell 8.4 and Ruby 3.4. It reads the
 old server's MySQL through a URL you supply, usually an SSH tunnel. Nothing in it
 writes to the source.
@@ -256,8 +256,9 @@ Check you are on `morph2026` first. Never do this on the live server.
    because a fresh restore starts over. Progress prints every 10 seconds, and the
    report records the seconds each table took. The dry runs record the real time. On
    the retained 2% of `log_lines` this is quick. If the whole archive has been
-   backfilled first, the scrub reads all 111 GB, so expect it to take hours; a
-   rehearsal that only needs the retained rows can scrub before the backfill.
+   backfilled first, the scrub reads all 111 GB, so expect it to take hours. To
+   practise the backfill, run it before the scrub: the archive holds real log
+   lines, so the backfill refuses a database that has been scrubbed.
    `verify_scrub` walks the same ranges again, so it takes about as long.
 7. After cutover: `rake mysql_migration:backfill_log_lines` loads the archive
    into the existing table, one slice at a time. Each run is one nightly slot: run
