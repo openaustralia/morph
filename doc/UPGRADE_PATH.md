@@ -521,8 +521,10 @@ claude-sonnet-5-6.)
    server, because morph's build steps differ from a plain Docker build.
 4. **Fix what stops a language working**, in buildstep or morph:
    - Ruby (#1464): the buildpack bootstrap failure ("Failed to download a
-     Ruby executable for bootstrapping" / "File name too long"), and stop
-     morph stripping `BUNDLED WITH` from Gemfile.lock.
+     Ruby executable for bootstrapping" / "File name too long"), and confirm
+     that the Bundler version in Gemfile.lock is honoured. The log in #1464
+     shows `BUNDLED WITH` being removed during the Heroku Ruby buildpack
+     step, not by morph's own code.
    - Python (#1446/#1450/#1451/#1462): Python 3 only. Publish or adopt the
      python3 branch of scraperwiki-python (#1450), document that python2 is
      unsupported (#1451), and give a missing `requirements.txt` a sensible
@@ -534,7 +536,17 @@ claude-sonnet-5-6.)
    argument, released as heroku-24 is, and added to morph's `PLATFORMS`.
    It releases once all five languages pass on it, and does not hold up
    heroku-24 or the cutover.
-6. **Flip the default and deprecate old stacks** (morph-side):
+6. **OAF's scrapers** (`planningalerts-scrapers`, 66 unarchived repos on
+   31 December 2026, all Ruby) must work on heroku-24 with minimal updates:
+   `platform`, the Ruby version (to 3.4) and `Gemfile.lock`, with code
+   changes only where a scraper still fails. A script in buildstep, run on
+   demand, builds each one and runs it against its live site, and records
+   the result. Confirm those needing the Australian proxy on the rehearsal
+   server. Open PRs after the rehearsal server passes and merge them after
+   cutover, because heroku-24 does not run properly on the old server
+   (#1473).
+
+7. **Flip the default and deprecate old stacks** (morph-side):
    `DEFAULT_PLATFORM` cedar-14 → heroku-24 in
    `app/lib/morph/docker_runner.rb`; notify owners of scrapers still
    pinned to cedar-14/heroku-18 (site banner + email), with a published
@@ -542,7 +554,7 @@ claude-sonnet-5-6.)
    deprecation window, remove `cedar-14`/`heroku-18` from `PLATFORMS` and
    delete `Dockerfile.cedar-14`/`Dockerfile.heroku-18` from buildstep
    (#1334/#1335 close as won't-fix-by-removal).
-7. **Docs**: how to run buildstep locally (#1339), updated platform docs
+8. **Docs**: how to run buildstep locally (#1339), updated platform docs
    (#1223, #1451).
 
 ### Phase 8 — Observability and ancillary upgrades
