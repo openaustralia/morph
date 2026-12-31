@@ -52,8 +52,8 @@ JavaScript. Determined by which scraper file the repository contains.
 _Avoid_: runtime, stack
 
 **Platform**:
-The base system image a Scraper's container is built on: cedar-14, heroku-18
-or heroku-24. A Scraper can pin one; otherwise it gets the default.
+The base system image a Scraper's container is built on: cedar-14, heroku-18,
+heroku-24 or heroku-26. A Scraper can pin one; otherwise it gets the default.
 _Avoid_: stack, which is Heroku's word for the same thing, base image,
 buildstep image
 
