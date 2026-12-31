@@ -34,7 +34,7 @@ write.
 
 | Variable | Meaning |
 | --- | --- |
-| `MYSQL_MIGRATION_SOURCE_URL` | Old server, such as `mysql2://user:password@127.0.0.1:3307/scraping_production` (through a tunnel) |
+| `MYSQL_MIGRATION_SOURCE_URL` | Old server, such as `mysql2://user:password@127.0.0.1:3307/morph` (through a tunnel) |
 | `MYSQL_MIGRATION_TARGET_URL` | New MySQL 8.4 server and the database name to create |
 | `MYSQL_MIGRATION_DUMP_DIR` | Local directory for the cutover dump. It must not exist yet |
 | `MYSQL_MIGRATION_THREADS` | Dump and load threads (default 4) |
@@ -127,22 +127,22 @@ server.
 
 1. Check the new server has room for the compressed backup, a full copy of the
    database in MySQL 5.7, the dump, and the restored copy with its binary logs.
-2. Copy the newest `scraping_production` file from `/backups/mysql` on the live
-   server to the new one. Keep it readable by root only.
+2. Copy the newest `morph.*.sql.zst` file from `/backups/mysql` on the live
+   server to the new one (3.9 GB in January 2027). Keep it readable by root only.
 3. On the new server, start a temporary MySQL 5.7 and load the backup:
 
    ```sh
    read -rs MYSQL_ROOT_PASSWORD && export MYSQL_ROOT_PASSWORD   # make one up
    docker run -d --name practice-source -p 127.0.0.1:3307:3306 \
      -v practice-source:/var/lib/mysql \
-     -e MYSQL_ROOT_PASSWORD -e MYSQL_DATABASE=scraping_production mysql:5.7.33
+     -e MYSQL_ROOT_PASSWORD -e MYSQL_DATABASE=morph mysql:5.7.33
    docker logs practice-source 2>&1 | grep 'socket.*port: 3306'   # repeat until it prints a line
    zstd -dc BACKUP_FILE | docker exec -i practice-source \
-     sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot scraping_production'
+     sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot morph'
    ```
 
 4. Set `MYSQL_MIGRATION_SOURCE_URL` to
-   `mysql2://root:PASSWORD@127.0.0.1:3307/scraping_production`, then follow the
+   `mysql2://root:PASSWORD@127.0.0.1:3307/morph`, then follow the
    order of work below. Use `MYSQL_MIGRATION_ARCHIVE_DIR` if there is no archive
    bucket yet.
 5. Afterwards, delete the real data, as below.
