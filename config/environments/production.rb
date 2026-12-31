@@ -116,7 +116,8 @@ Rails.application.configure do
     :port => (ENV["SMTP_PORT"] || "2525").to_i,
     :user_name => ENV["SMTP_USERNAME"],
     :password => ENV["SMTP_PASSWORD"],
-    :authentication => :plain
+    # The mail sink on the rehearsal server has no login, and net-smtp raises if asked to authenticate without one.
+    :authentication => (:plain if ENV["SMTP_USERNAME"].present?)
    }
 
   host = ENV.fetch("SERVER_NAME", 'morph.io')
