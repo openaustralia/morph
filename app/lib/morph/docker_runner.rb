@@ -87,13 +87,12 @@ module Morph
       container_labels["io.morph.stage"] = "running"
 
       # Set up special security profile that allows us run chrome headless
-      # without setting "--no-sandbox"
-      # The documentation on this is non-existent but
-      # the seccomp in the api is not the name of the file but the contents of it
+      # without setting "--no-sandbox". It's Docker's default seccomp profile
+      # (moby/profiles seccomp/v0.3.0) plus chroot, clone, setns and unshare.
+      # To refresh it, copy the newer default and add those four again.
+      # The seccomp in the api is not the name of the file but the contents of it.
       # In other words the file is uploaded client side
-      # From https://raw.githubusercontent.com/jfrazelle/dotfiles/master/etc/docker/seccomp/chrome.json
-      # Don't set things in test because it fails on travis for some reason
-      security_opt = Rails.env.test? ? [] : ["seccomp=#{File.read('config/chrome.json')}"]
+      security_opt = ["seccomp=#{File.read('config/chrome.json')}"]
 
       host_config = {
         "SecurityOpt" => security_opt,
