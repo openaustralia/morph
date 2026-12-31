@@ -5,6 +5,17 @@ require "spec_helper"
 require_relative "../../../lib/tasks/support/db_backup_utils"
 
 RSpec.describe DbBackupUtils do
+  # mysqldump has its own connection, so it can't see records inside the transaction specs normally run in.
+  # Only use this where the records matter, because it's slower and has to clean up after itself.
+  shared_context "with records mysqldump can see" do
+    self.use_transactional_tests = false
+
+    let!(:first_person) { create(:user, nickname: "first-person") }
+    let!(:second_person) { create(:user, nickname: "second-person") }
+
+    after { Owner.where(id: [first_person.id, second_person.id]).delete_all }
+  end
+
   describe "tool availability" do
     it "has mysqldump available (REQUIRED)" do
       expect(mysqldump_available?).to be(true), "mysqldump is required but not found in PATH"
@@ -41,83 +52,49 @@ RSpec.describe DbBackupUtils do
     end
   end
 
-  # describe ".dump_compressed" do
-  #   let(:output_file) { "tmp/test_dump_#{Time.now.to_i}.sql.zst" }
-  #   let(:tables) { "owners" }
-  #
-  #   before do
-  #     require_zstd
-  #     # Ensure we have a user to dump
-  #     create(:user)
-  #   end
-  #
-  #   after do
-  #     FileUtils.rm_f(output_file)
-  #   end
+  describe ".dump_compressed" do
+    let(:output_file) { "tmp/test_dump_#{Time.now.to_i}.sql.zst" }
+    let(:decompressed) { `zstd -dc #{output_file}` }
 
-  # it "creates a compressed backup file" do
-  #   described_class.dump_compressed("--no-data", tables, output_file)
-  #
-  #   expect(File.exist?(output_file)).to be true
-  #   expect(File.size(output_file)).to be > 0
-  # end
+    before { require_zstd }
 
-  # it "creates valid zstd compressed data that can be decompressed" do
-  #   described_class.dump_compressed("--no-data", tables, output_file)
-  #
-  #   # Decompress and verify it's valid SQL
-  #   decompressed = `zstd -dc #{output_file}`
-  #   expect(decompressed).to include("CREATE TABLE")
-  #   expect(decompressed).to include("owners")
-  # end
+    after { FileUtils.rm_f(output_file) }
 
-  # it "includes mysqldump header comments" do
-  #   described_class.dump_compressed("--no-data", tables, output_file)
-  #
-  #   decompressed = `zstd -dc #{output_file}`
-  #   expect(decompressed).to match(/^-- MySQL dump/)
-  #   expect(decompressed).to match(/^-- Server version/)
-  # end
+    it "creates a compressed dump of the table" do
+      described_class.dump_compressed("--no-data", "owners", output_file)
 
-  # it "includes table data when not using --no-data" do
-  #   user = create(:user, nickname: "test_backup_user")
-  #
-  #   described_class.dump_compressed("", tables, output_file)
-  #
-  #   decompressed = `zstd -dc #{output_file}`
-  #   expect(decompressed).to include("INSERT INTO")
-  #   expect(decompressed).to include("test_backup_user")
-  # end
+      # The web container has MariaDB's mysqldump
+      expect(decompressed).to match(/^-- (MySQL|MariaDB) dump/).and include("CREATE TABLE `owners`")
+    end
 
-  #   it "appends to existing file when append: true" do
-  #     # Create initial file
-  #     described_class.dump_compressed("--no-data", tables, output_file)
-  #     initial_size = File.size(output_file)
-  #
-  #     # Append more data
-  #     described_class.dump_compressed("--no-data", tables, output_file, append: true)
-  #     final_size = File.size(output_file)
-  #
-  #     expect(final_size).to be > initial_size
-  #   end
-  #
-  #   it "handles array of tables" do
-  #     tables_array = ["owners", "scrapers"]
-  #
-  #     described_class.dump_compressed("--no-data", tables_array, output_file)
-  #
-  #     decompressed = `zstd -dc #{output_file}`
-  #     expect(decompressed).to include("CREATE TABLE `owners`")
-  #     expect(decompressed).to include("CREATE TABLE `scrapers`")
-  #   end
-  #
-  #   it "aborts on mysqldump failure" do
-  #     # Use invalid table name to cause failure
-  #     expect do
-  #       described_class.dump_compressed("", "nonexistent_table_xyz", output_file)
-  #     end.to raise_error(SystemExit)
-  #   end
-  # end
+    it "dumps every table in an array" do
+      described_class.dump_compressed("--no-data", %w[owners scrapers], output_file)
+
+      expect(decompressed).to include("CREATE TABLE `owners`", "CREATE TABLE `scrapers`")
+    end
+
+    it "adds to an existing file when append is true" do
+      described_class.dump_compressed("--no-data", "owners", output_file)
+      described_class.dump_compressed("--no-data", "scrapers", output_file, append: true)
+
+      expect(decompressed).to include("CREATE TABLE `owners`", "CREATE TABLE `scrapers`")
+    end
+
+    it "aborts when mysqldump fails" do
+      expect { described_class.dump_compressed("", "nonexistent_table", output_file) }
+        .to raise_error(SystemExit).and output(/Failed to dump/).to_stderr
+    end
+
+    context "with saved records" do
+      include_context "with records mysqldump can see"
+
+      it "includes them" do
+        described_class.dump_compressed("", "owners", output_file)
+
+        expect(decompressed).to include("INSERT INTO", "first-person", "second-person")
+      end
+    end
+  end
 
   describe ".dump_with_id_batches" do
     let(:output_file) { "tmp/test_batch_dump_#{Time.now.to_i}.sql" }
@@ -144,91 +121,42 @@ RSpec.describe DbBackupUtils do
         expect(File.exist?(output_file)).to be false
       end
 
-      # FIXME: freezes on dev system even though rake task doesn't
-      # it "dumps records with specified ids only" do
-      #   user1 = create(:user)
-      #   user2 = create(:user)
-      #   user3 = create(:user)
-      #
-      #   described_class.dump_with_id_batches(table, column, [user1.id, user3.id], output_file)
-      #
-      #   content = File.read(output_file)
-      #   expect(content).to include("CREATE TABLE")
-      #   expect(content).to include("INSERT INTO")
-      #   expect(content).to include(user1.nickname)
-      #   expect(content).to include(user3.nickname)
-      #   expect(content).not_to include(user2.nickname)
-      # end
+      it "creates the table once when the ids need several batches" do
+        allow(described_class).to receive(:dump_batch).and_call_original
 
-      # FIXME: freezes on dev system even though rake task doesn't
-      # it "creates valid SQL with standard mysqldump structure" do
-      #   user = create(:user)
-      #
-      #   described_class.dump_with_id_batches(table, column, [user.id], output_file)
-      #
-      #   content = File.read(output_file)
-      #   # Check for standard mysqldump structure
-      #   expect(content).to match(/^-- MySQL dump/)
-      #   expect(content).to include("DROP TABLE IF EXISTS")
-      #   expect(content).to include("CREATE TABLE")
-      #   expect(content).to include("LOCK TABLES")
-      #   expect(content).to include("UNLOCK TABLES")
-      # end
+        # Too many for one batch, which is limited to 800 characters
+        described_class.dump_with_id_batches(table, column, (1..300).to_a, output_file)
 
-      # FIXME: freezes on dev system even though rake task doesn't
-      # it "splits into multiple batches for large id lists" do
-      #   # Create enough IDs to exceed 800 char limit
-      #   ids = (1..150).to_a
-      #
-      #   # Should not raise error even with large batch
-      #   expect do
-      #     described_class.dump_with_id_batches(table, column, ids, output_file)
-      #   end.not_to raise_error
-      #
-      #   # File should contain CREATE TABLE (only once since it's the first batch)
-      #   content = File.read(output_file)
-      #   expect(content.scan(/CREATE TABLE `#{tables}`/).count).to eq(1)
-      # end
-
-      # FIXME: freezes on dev system even though rake task doesn't
-      # it "appends to existing file when append: true" do
-      #   user1 = create(:user)
-      #   user2 = create(:user)
-      #
-      #   # First dump
-      #   described_class.dump_with_id_batches(table, column, [user1.id], output_file, append: false)
-      #   initial_content = File.read(output_file)
-      #
-      #   # Append second dump
-      #   described_class.dump_with_id_batches(table, column, [user2.id], output_file, append: true)
-      #   final_content = File.read(output_file)
-      #
-      #   # Should have both users
-      #   expect(final_content).to include(user1.nickname)
-      #   expect(final_content).to include(user2.nickname)
-      #   expect(final_content.length).to be > initial_content.length
-      # end
+        expect(described_class).to have_received(:dump_batch).at_least(:twice)
+        expect(File.read(output_file).scan("CREATE TABLE `owners`").count).to eq(1)
+      end
     end
 
-    # FIXME: freezes on dev system even though rake task doesn't
-    # context "with compression" do
-    #   before do
-    #     require_zstd
-    #   end
-    #
-    #   it "creates compressed output when compress: true" do
-    #     user = create(:user)
-    #
-    #     described_class.dump_with_id_batches(table, column, [user.id], compressed_file, compress: true)
-    #
-    #     expect(File.exist?(compressed_file)).to be true
-    #
-    #     # Verify it's compressed and contains the data
-    #     decompressed = `zstd -dc #{compressed_file}`
-    #     expect(decompressed).to include(user.nickname)
-    #     expect(decompressed).to include("CREATE TABLE")
-    #   end
-    # end
+    context "with saved records" do
+      include_context "with records mysqldump can see"
+
+      it "dumps only the records with those ids" do
+        described_class.dump_with_id_batches(table, column, [first_person.id], output_file)
+
+        content = File.read(output_file)
+        expect(content).to include("CREATE TABLE `owners`", "INSERT INTO", "first-person")
+        expect(content).not_to include("second-person")
+      end
+
+      it "adds to an existing file when append is true" do
+        described_class.dump_with_id_batches(table, column, [first_person.id], output_file)
+        described_class.dump_with_id_batches(table, column, [second_person.id], output_file, append: true)
+
+        expect(File.read(output_file)).to include("first-person", "second-person")
+      end
+
+      it "compresses the dump when compress is true" do
+        require_zstd
+        described_class.dump_with_id_batches(table, column, [first_person.id], compressed_file, compress: true)
+
+        expect(`zstd -dc #{compressed_file}`).to include("CREATE TABLE `owners`", "first-person")
+      end
+    end
   end
 
   describe ".dump_batch" do
@@ -248,53 +176,31 @@ RSpec.describe DbBackupUtils do
       expect(File.exist?(output_file)).to be false
     end
 
-    # FIXME: freezes on dev system even though rake task doesn't
-    # it "includes CREATE TABLE for first batch" do
-    #   user = create(:user)
-    #
-    #   described_class.dump_batch(table, column, [user.id], output_file, true, false)
-    #
-    #   content = File.read(output_file)
-    #   expect(content).to include("CREATE TABLE")
-    #   expect(content).to include("DROP TABLE IF EXISTS")
-    # end
+    it "creates the table in the first batch" do
+      described_class.dump_batch(table, column, [1], output_file, true, false)
 
-    # FIXME: freezes on dev system even though rake task doesn't
-    # it "excludes CREATE TABLE for subsequent batches" do
-    #   user1 = create(:user)
-    #   user2 = create(:user)
-    #
-    #   # First batch with CREATE TABLE
-    #   described_class.dump_batch(table, column, [user1.id], output_file, true, false)
-    #
-    #   # Second batch without CREATE TABLE
-    #   described_class.dump_batch(table, column, [user2.id], output_file, false, false)
-    #
-    #   content = File.read(output_file)
-    #   # Should have only one CREATE TABLE
-    #   expect(content.scan(/CREATE TABLE `#{table}`/).count).to eq(1)
-    #   # But should have both users
-    #   expect(content).to include(user1.nickname)
-    #   expect(content).to include(user2.nickname)
-    # end
+      expect(File.read(output_file)).to include("DROP TABLE IF EXISTS `owners`", "CREATE TABLE `owners`")
+    end
 
-    # context "with compression" do
-    #   before do
-    #     require_zstd
-    #   end
+    context "with saved records" do
+      include_context "with records mysqldump can see"
 
-    # FIXME: freezes on dev system even though rake task doesn't
-    # it "uses compression when compress: true" do
-    #   user = create(:user)
-    #
-    #   described_class.dump_batch(table, column, [user.id], compressed_file, true, true)
-    #
-    #   expect(File.exist?(compressed_file)).to be true
-    #
-    #   decompressed = `zstd -dc #{compressed_file}`
-    #   expect(decompressed).to include(user.nickname)
-    # end
-    # end
+      it "adds only the records in later batches" do
+        described_class.dump_batch(table, column, [first_person.id], output_file, true, false)
+        described_class.dump_batch(table, column, [second_person.id], output_file, false, false)
+
+        content = File.read(output_file)
+        expect(content.scan("CREATE TABLE `owners`").count).to eq(1)
+        expect(content).to include("first-person", "second-person")
+      end
+
+      it "compresses the dump when compress is true" do
+        require_zstd
+        described_class.dump_batch(table, column, [first_person.id], compressed_file, true, true)
+
+        expect(`zstd -dc #{compressed_file}`).to include("first-person")
+      end
+    end
 
     it "aborts on mysqldump failure" do
       expect do
