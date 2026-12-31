@@ -24,6 +24,24 @@ describe Morph::MysqlMigration::Connection do
       expect(described_class.from_url("mysql2://u:p@localhost/db").port).to eq 3306
     end
 
+    context "with a URL that cannot be parsed" do
+      subject(:error) do
+        described_class.from_url("mysql2://scraping:hunter2 [placeholder]@localhost/db")
+      rescue StandardError => e
+        e
+      end
+
+      it { is_expected.to be_an(ArgumentError) }
+
+      it "keeps the password out of the message" do
+        expect(error.message).not_to include("hunter2")
+      end
+
+      it "keeps the original error out of the trace" do
+        expect(error.cause).to be_nil
+      end
+    end
+
     it "rejects a URL that is not a MySQL URL with a user and database" do
       expect { described_class.from_url("postgres://u:p@localhost/db") }.to raise_error(ArgumentError)
       expect { described_class.from_url("mysql2://localhost/db") }.to raise_error(ArgumentError)

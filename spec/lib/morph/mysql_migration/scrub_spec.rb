@@ -38,6 +38,32 @@ describe Morph::MysqlMigration::Scrub do
     end
   end
 
+  context "with a supporter" do
+    let!(:supporter) { create(:user, stripe_customer_id: "cus_placeholder", stripe_subscription_id: "sub_placeholder", stripe_plan_id: "morph_basic", location: "Exampleville") }
+
+    it "reports the Stripe ids before the scrub" do
+      expect(scrub.remaining_real_values(client)).to include(a_string_matching(/1 owners with a Stripe/))
+    end
+
+    it "clears the Stripe ids" do
+      scrub.run!(client)
+
+      expect(supporter.reload).to have_attributes(stripe_customer_id: nil, stripe_subscription_id: nil)
+    end
+
+    it "keeps the plan" do
+      scrub.run!(client)
+
+      expect(supporter.reload.stripe_plan_id).to eq "morph_basic"
+    end
+
+    it "replaces the location" do
+      scrub.run!(client)
+
+      expect(supporter.reload.location).to eq "Scrubbed location"
+    end
+  end
+
   describe "#run!" do
     let!(:first) { create(:user, email: "first@example.com", access_token: "token-one", api_key: "key-one", remember_token: "remember-one") }
     let!(:second) { create(:user, email: "second@example.com", access_token: "token-two", api_key: "key-two", remember_token: nil) }

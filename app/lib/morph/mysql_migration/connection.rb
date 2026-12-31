@@ -11,6 +11,8 @@ module Morph
     class Connection
       extend T::Sig
 
+      BAD_URL_MESSAGE = "expected a mysql2://user:password@host:port/database URL, with any special characters in the password percent-encoded"
+
       sig { returns(String) }
       attr_reader :host
 
@@ -37,8 +39,8 @@ module Morph
 
       sig { params(url: String).returns(Connection) }
       def self.from_url(url)
-        uri = URI.parse(url)
-        raise ArgumentError, "expected a mysql2://user:password@host:port/database URL" unless %w[mysql mysql2].include?(uri.scheme) && uri.host && uri.user && uri.path.to_s.length > 1
+        uri = parse(url)
+        raise ArgumentError, BAD_URL_MESSAGE unless uri && %w[mysql mysql2].include?(uri.scheme) && uri.host && uri.user && uri.path.to_s.length > 1
 
         new(
           host: T.must(uri.host),
@@ -48,6 +50,16 @@ module Morph
           database: T.must(uri.path)[1..].to_s
         )
       end
+
+      # The parser's own error holds the whole URL, password included. Returning nil here, and raising outside the
+      # rescue, keeps it from being printed as the cause.
+      sig { params(url: String).returns(T.nilable(URI::Generic)) }
+      def self.parse(url)
+        URI.parse(url)
+      rescue URI::InvalidURIError
+        nil
+      end
+      private_class_method :parse
 
       sig { returns(String) }
       def endpoint

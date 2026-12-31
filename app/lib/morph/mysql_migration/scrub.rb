@@ -6,7 +6,8 @@ module Morph
     # Makes a restored copy of production data unable to contact real people or services (#1567):
     # emails become distinct placeholders at an invalid domain, scraper variable values (which hold secrets) become one
     # fixed placeholder, suppressed addresses become distinct addresses that cannot deliver, reply excerpts become fixed text, IP addresses
-    # become one documentation-range address, access and remember tokens are cleared, API keys are
+    # become one documentation-range address, access and remember tokens are cleared, as are the Stripe customer and
+    # subscription ids (changing a plan would otherwise reach a real person's subscription), API keys are
     # replaced by random ones (a NULL key would match a request that sends no key at all), and each webhook
     # URL becomes a distinct placeholder, because webhooks has a unique index on (scraper_id, url).
     #
@@ -26,7 +27,7 @@ module Morph
       # Every column the scrub replaces, by table, for the guard spec that checks they still exist in db/schema.rb
       COVERED_COLUMNS = T.let(
         {
-          "owners" => %w[email access_token remember_token api_key] + IP_COLUMNS.fetch("owners"),
+          "owners" => %w[email access_token remember_token api_key stripe_customer_id stripe_subscription_id] + IP_COLUMNS.fetch("owners"),
           "webhooks" => %w[url],
           "variables" => %w[value],
           "email_suppressions" => %w[address reply_excerpt],
@@ -86,6 +87,7 @@ module Morph
         checks = {
           "owners with an email that is not a placeholder" => "SELECT COUNT(*) FROM owners WHERE email IS NULL OR email NOT LIKE 'owner-%@example.invalid'",
           "owners with an access or remember token" => "SELECT COUNT(*) FROM owners WHERE access_token IS NOT NULL OR remember_token IS NOT NULL",
+          "owners with a Stripe customer or subscription id" => "SELECT COUNT(*) FROM owners WHERE stripe_customer_id IS NOT NULL OR stripe_subscription_id IS NOT NULL",
           "owners without an API key" => "SELECT COUNT(*) FROM owners WHERE api_key IS NULL",
           "webhooks with a URL that is not a placeholder" => "SELECT COUNT(*) FROM webhooks WHERE url NOT LIKE 'https://example.invalid/webhooks/%'",
           "variables with a value that is not the placeholder" => "SELECT COUNT(*) FROM variables WHERE value <> '#{VARIABLE_PLACEHOLDER}'",
@@ -107,6 +109,7 @@ module Morph
           UPDATE owners
           SET email = CONCAT('owner-', id, '@example.invalid'),
               access_token = NULL, remember_token = NULL,
+              stripe_customer_id = NULL, stripe_subscription_id = NULL,
               api_key = SHA2(CONCAT('scrubbed-', id, '-', UUID()), 256)
         SQL
         client.affected_rows

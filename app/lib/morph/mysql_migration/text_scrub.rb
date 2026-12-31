@@ -31,6 +31,7 @@ module Morph
             "nickname" => "CONCAT('owner-', id)",
             "blog" => "'https://example.invalid/'",
             "company" => "'Scrubbed company'",
+            "location" => "'Scrubbed location'",
             "gravatar_url" => "'https://example.invalid/gravatar.png'"
           }
         }.freeze,

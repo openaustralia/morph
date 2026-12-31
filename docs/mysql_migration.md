@@ -117,6 +117,52 @@ variable to the value it already has, which changes nothing. The setting is
 global, so it is on for every connection while a slot runs, which is why it is
 kept to the nightly slot.
 
+## Practising from a backup
+
+Use a nightly backup for the first practice run, not the live server. The dump
+briefly locks the whole database and may read all of `log_lines`, and the
+upgrade checker may check every table. A backup also does not change, so
+`verify` can match exactly. It cannot show how long the dump takes on the live
+server.
+
+1. Check the new server has room for the compressed backup, a full copy of the
+   database in MySQL 5.7, the dump, and the restored copy with its binary logs.
+2. Copy the newest `scraping_production` file from `/backups/mysql` on the live
+   server to the new one. Keep it readable by root only.
+3. On the new server, start a temporary MySQL 5.7 and load the backup:
+
+   ```sh
+   read -rs MYSQL_ROOT_PASSWORD && export MYSQL_ROOT_PASSWORD   # make one up
+   docker run -d --name practice-source -p 127.0.0.1:3307:3306 \
+     -v practice-source:/var/lib/mysql \
+     -e MYSQL_ROOT_PASSWORD -e MYSQL_DATABASE=scraping_production mysql:5.7.33
+   docker logs practice-source 2>&1 | grep 'socket.*port: 3306'   # repeat until it prints a line
+   zstd -dc BACKUP_FILE | docker exec -i practice-source \
+     sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot scraping_production'
+   ```
+
+4. Set `MYSQL_MIGRATION_SOURCE_URL` to
+   `mysql2://root:PASSWORD@127.0.0.1:3307/scraping_production`, then follow the
+   order of work below. Use `MYSQL_MIGRATION_ARCHIVE_DIR` if there is no archive
+   bucket yet.
+5. Afterwards, delete the real data, as below.
+
+## Deleting the real data after a practice run
+
+The scrub only changes the restored database. Real emails, tokens and secrets
+are still in the files around it. Once `verify` and `scrub` have both passed, on
+the new server:
+
+- delete the dump in `MYSQL_MIGRATION_DUMP_DIR`
+- delete the backup file, if you practised from one, and any copy on your own
+  computer, then `docker rm -f practice-source` and
+  `docker volume rm practice-source`
+- delete the practice archive in `MYSQL_MIGRATION_ARCHIVE_DIR`, if you used one
+- clear MySQL's binary logs, which are on by default in 8.4 and hold everything
+  the restore loaded: `RESET BINARY LOGS AND GTIDS` in `mysql` as root
+
+Check you are on `morph2026` first. Never do this on the live server.
+
 ## Order of work
 
 1. `rake mysql_migration:check_source` runs MySQL Shell's upgrade checker for
@@ -141,7 +187,9 @@ kept to the nightly slot.
    a file in the report directory as well. The dump is consistent.
 4. `rake mysql_migration:restore` creates the database as `utf8mb4_unicode_ci`,
    loads production's own DDL, converts the still-empty tables, then loads the
-   data. It refuses a database that already has tables. The restore does not
+   data. It refuses a database that already has tables, so if it stops part way,
+   drop the half-filled database on the new server and run it again from the start.
+   The restore does not
    change `local_infile`: `loadDump` needs it ON, and the restore warns if it is
    OFF, so turn it on by hand with `SET GLOBAL local_infile = 1` before a restore
    and off with `SET GLOBAL local_infile = 0` after.
@@ -157,6 +205,8 @@ kept to the nightly slot.
 6. Rehearsal only: `rake mysql_migration:scrub` makes the restored copy unable
    to contact real people or services:
    - `owners.email` becomes `owner-<id>@example.invalid`
+   - `owners.stripe_customer_id` and `owners.stripe_subscription_id` are cleared, so
+     changing a plan can never reach a real person's subscription
    - `owners.access_token` and `owners.remember_token` are cleared, and each
      `owners.api_key` becomes a distinct random key (a NULL key would match an API
      request that sends no key)
@@ -187,7 +237,7 @@ kept to the nightly slot.
    | `api_queries.query` | `Query removed for rehearsal` |
    | `domains.meta`, `domains.title` | `Description removed for rehearsal`, `Title removed for rehearsal` |
    | `active_admin_comments.body` | `Comment removed for rehearsal` |
-   | `owners.name`, `owners.company` | `Scrubbed owner`, `Scrubbed company` |
+   | `owners.name`, `owners.company`, `owners.location` | `Scrubbed owner`, `Scrubbed company`, `Scrubbed location` |
    | `owners.blog`, `owners.gravatar_url` | `https://example.invalid/`, `https://example.invalid/gravatar.png` |
    | `owners.nickname` | `owner-<id>`, which is distinct because `friendly_id` finds an owner by nickname |
 
