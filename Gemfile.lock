@@ -181,8 +181,9 @@ GEM
       bigdecimal
       rexml
     crass (1.0.7)
-    css_parser (1.17.1)
+    css_parser (3.0.0)
       addressable
+      ssrf_filter (~> 1.5)
     csv (3.3.7)
     d3-rails (3.5.17)
       railties (>= 3.1)
@@ -493,7 +494,7 @@ GEM
     psych (5.5.0)
       date
       stringio
-    public_suffix (5.1.1)
+    public_suffix (7.1.0)
     puma (6.6.1)
       nio4r (~> 2.0)
     racc (1.8.1)
@@ -735,6 +736,7 @@ GEM
       mutex_m
       net-scp (>= 1.1.2)
       net-ssh (>= 2.8.0)
+    ssrf_filter (1.6.0)
     stringio (3.2.0)
     stripe (7.0.0)
     sysexits (1.2.0)
