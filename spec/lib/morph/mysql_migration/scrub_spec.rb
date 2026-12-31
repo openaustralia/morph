@@ -10,6 +10,10 @@ describe Morph::MysqlMigration::Scrub do
   let(:env) { { "MORPH_REHEARSAL" => "true" } }
   let(:config) { Morph::MysqlMigration::Config.new(env) }
 
+  before do
+    stub_const("Morph::MysqlMigration::TargetGuard::NEW_SERVER_NAME", ActiveRecord::Base.connection.select_value("SELECT @@hostname"))
+  end
+
   describe "#check_allowed!" do
     it "refuses unless the environment says it is a rehearsal one" do
       expect { described_class.new(config: Morph::MysqlMigration::Config.new({})).check_allowed! }

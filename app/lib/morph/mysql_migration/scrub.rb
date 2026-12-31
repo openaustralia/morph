@@ -11,7 +11,7 @@ module Morph
     # URL becomes a distinct placeholder, because webhooks has a unique index on (scraper_id, url).
     #
     # It fails closed. It runs only when the environment says outright that it is a rehearsal one, and never when
-    # the server name is production's. It is not part of the cutover and is excluded from the 4-hour timing.
+    # the server name is production's or the database is not on morph2026 (TargetGuard). It is not part of the cutover and is excluded from the 4-hour timing.
     class Scrub
       extend T::Sig
 
@@ -57,6 +57,7 @@ module Morph
       sig { params(client: T.untyped).returns(T::Hash[String, Integer]) }
       def run!(client)
         check_allowed!
+        TargetGuard.check_server_name!(client)
         text = text_scrub(client)
         counts = {
           "owners" => update_owners(client),

@@ -57,6 +57,7 @@ describe Morph::MysqlMigration::Steps do
   before do
     allow(config).to receive_messages(source: connection_class.from_url(env["MYSQL_MIGRATION_SOURCE_URL"]), target: connection_class.from_url(env["MYSQL_MIGRATION_TARGET_URL"]))
     allow($stdout).to receive(:puts)
+    stub_const("Morph::MysqlMigration::TargetGuard::NEW_SERVER_NAME", ActiveRecord::Base.connection.select_value("SELECT @@hostname"))
   end
 
   after { FileUtils.remove_entry(dir) }
@@ -209,6 +210,31 @@ describe Morph::MysqlMigration::Steps do
       expect(ddl).to include('"resetProgress":true', '"loadDdl":true', '"loadData":false', '"ignoreVersion":true', "\"schema\":\"#{database}\"")
       expect(data).to include('"loadDdl":false', '"loadData":true', '"dryRun":true')
       expect(report("restore")).to include("outcome" => "succeeded")
+    end
+  end
+
+  context "when the target is not the new server" do
+    let(:env) { super().merge("MORPH_REHEARSAL" => "true") }
+    let(:live_client) { instance_double(Mysql2::Client, query: [["morph"]]) }
+    let(:refusal) { Morph::MysqlMigration::TargetRefused }
+
+    before do
+      allow(config.target).to receive(:client).and_return(live_client)
+      manifest = Morph::MysqlMigration::ArchiveManifest.new(env["MYSQL_MIGRATION_ARCHIVE_MANIFEST"])
+      manifest.pending_slices(min_id: 1, max_id: 2, slice_rows: 2).each { |s| manifest.complete(s, rows: 1) }
+    end
+
+    %i[restore backfill_log_lines scrub].each do |step|
+      it "refuses to #{step.to_s.humanize(capitalize: false)}" do
+        expect { steps.public_send(step) }.to raise_error(refusal)
+      end
+
+      it "sends nothing but the name query to #{step.to_s.humanize(capitalize: false)}" do
+        expect { steps.public_send(step) }.to raise_error(refusal)
+
+        expect(live_client).to have_received(:query).once.with("SELECT @@hostname", as: :array)
+        expect(shell.scripts).to be_nil
+      end
     end
   end
 

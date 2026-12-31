@@ -23,9 +23,11 @@ module Morph
 
       # The source is not needed once the old server is stopped, so a task that only touches the target (the backfill,
       # the scrub) works without it. The check that they differ applies whenever a source is named.
+      # The live server's address is always refused.
       sig { returns(Connection) }
       def target
         Connection.from_url(required("MYSQL_MIGRATION_TARGET_URL")).tap do |target|
+          TargetGuard.check_address!(target.host)
           raise "MYSQL_MIGRATION_SOURCE_URL and MYSQL_MIGRATION_TARGET_URL point at the same database" if @env.fetch("MYSQL_MIGRATION_SOURCE_URL", nil).present? && target.same_server_and_database?(source)
         end
       end

@@ -35,7 +35,7 @@ namespace :mysql_migration do
   desc "Scrub emails, tokens, webhook URLs, variable values and suppressed addresses from the restored copy. Refuses unless MORPH_REHEARSAL=true"
   task scrub: :environment do
     steps.call.scrub
-  rescue Morph::MysqlMigration::ScrubRefused => e
+  rescue Morph::MysqlMigration::ScrubRefused, Morph::MysqlMigration::TargetRefused => e
     abort e.message
   end
 

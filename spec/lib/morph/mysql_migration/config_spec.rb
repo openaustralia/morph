@@ -22,6 +22,12 @@ describe Morph::MysqlMigration::Config do
     expect { described_class.new(same).target }.to raise_error(/same database/)
   end
 
+  it "refuses the live server as the target" do
+    live = env.merge("MYSQL_MIGRATION_TARGET_URL" => "mysql2://u:p@#{Morph::MysqlMigration::TargetGuard::LIVE_ADDRESS}:3306/scraping_production")
+
+    expect { described_class.new(live).target }.to raise_error(Morph::MysqlMigration::TargetRefused)
+  end
+
   it "does not need the source once the old server has been stopped" do
     expect(described_class.new(env.except("MYSQL_MIGRATION_SOURCE_URL")).target.host).to eq "localhost"
   end

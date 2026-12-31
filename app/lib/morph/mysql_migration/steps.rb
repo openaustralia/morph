@@ -122,6 +122,7 @@ module Morph
         report.measure do
           target = @config.target
           admin = target.client(database: nil)
+          TargetGuard.check_server_name!(admin)
           restorer = Restore.new(admin, database: target.database)
           FileUtils.rm_f(@config.scrub_progress_path) # a fresh restore starts the scrub over
           report["local_infile_enabled"] = restorer.local_infile_enabled?
@@ -149,9 +150,11 @@ module Morph
           raise "no archive manifest at #{@config.archive_manifest_path}: copy it from where the archive was made" if manifest.slices.empty?
 
           target = @config.target
+          client = target.client
+          TargetGuard.check_server_name!(client)
           shell = shell_for(target)
           report["slices"] = manifest.slices.size
-          local_infile = LocalInfile.new(target.client)
+          local_infile = LocalInfile.new(client)
           load_slices = lambda do
             manifest.slices.each do |slice|
               shell.run(shell.load_script(

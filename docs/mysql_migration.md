@@ -24,6 +24,14 @@ writes to the source.
 Everything comes from environment variables. None has a default for the two
 servers, and the tasks refuse to run if the target is the source.
 
+The target can never be the live server. Every task refuses its address, and any
+name that resolves to it. Through an SSH tunnel the live server looks like
+`127.0.0.1`, so the restore, the backfill and the scrub also ask MySQL for its
+machine's name (`SELECT @@hostname`) and refuse to write to anything but
+`morph2026`. `target_guard.rb` has both checks. As a
+further safeguard, give `MYSQL_MIGRATION_SOURCE_URL` a database user that cannot
+write.
+
 | Variable | Meaning |
 | --- | --- |
 | `MYSQL_MIGRATION_SOURCE_URL` | Old server, such as `mysql2://user:password@127.0.0.1:3307/scraping_production` (through a tunnel) |
