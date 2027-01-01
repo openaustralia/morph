@@ -84,7 +84,7 @@ The app has no switch of its own for this. Cron entries exist only when the host
 
 On the server, check `crontab -l` as `deploy` and as `root`.
 
-Expected: no morph entries in either (no `auto_run_scrapers`, `send_alerts`, `stop_long_running_scrapers`, `docker_tidy_up`, `searchkick:reindex:all`, `sitemap:refresh`, dump or backup), and the server has no backup S3 credentials.
+Expected: no morph entries in either (no `auto_run_scrapers`, `send_alerts`, `stop_long_running_scrapers`, `docker_tidy_up`, `searchkick:reindex:all`, `sitemap:refresh`, dump or backup), and the server has no backup S3 credentials. In the cutover window the backup credentials are already installed, so check only that there are no morph entries.
 
 Also check that a deploy did not start real scrapers. The rehearsal stage skips `deploy:fix_queue_run_inconsistencies`, which would otherwise re-enqueue the restored production database's unfinished runs. Expected: `/admin/jobs` shows nothing queued or running on the `scraper` queue, and `docker ps` shows no scraper containers, until you start the test scraper yourself.
 
@@ -128,6 +128,12 @@ curl -u '<basic-auth-user>:<password>' \
 ```
 
 Expected: HTTP 200 and a JSON array containing a row from B2. The same call with a wrong key returns 401 "API key is not valid".
+
+### B5. Delete the test scraper (cutover only)
+
+In the cutover window, delete the test scraper from its Settings page now. Read-only mode blocks deleting, so it cannot wait until after part C. On the rehearsal stage, keep it for next time.
+
+Expected: the scraper's page is gone, and so is its SQLite file under `/srv/www/data/scrapers`.
 
 ## Part C: read-only back on, verified
 

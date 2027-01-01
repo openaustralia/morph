@@ -99,7 +99,7 @@ The window starts after the 10:00 AEDT cron has run ([#1573](https://github.com/
 
 Action, in this order:
 
-1. Turn on read-only mode, from the **Go into site-wide read-only mode** button on the admin dashboard ([`app/admin/dashboard.rb`](../../app/admin/dashboard.rb), verified), or `SiteSetting.toggle_read_only_mode!` in a Rails console (verified to exist).
+1. Turn on read-only mode, from the **Go into site-wide read-only mode** button on the admin dashboard ([`app/admin/dashboard.rb`](../../app/admin/dashboard.rb), verified), or `SiteSetting.read_only_mode = true` in a Rails console. Don't use `toggle_read_only_mode!`, which would turn it off again if it was already on.
 2. Stop cron on the old server, as root: `systemctl disable --now cron`. Re-running its old provisioning would not do it, because that skips the cron tasks when they are switched off and leaves the existing entries in place. This stops every scheduled job there, including `auto_run_scrapers`, `send_alerts`, `stop_long_running_scrapers` and the backups, and keeps them off if the server restarts. Not yet tried.
 3. Drain **both** queues, `scraper` and `default`: wait for queued and running jobs to finish. Scrapers that finish now put webhook deliveries on `default`, so check it last. The dashboard is at `/admin/jobs`. `ScraperAutoRunWorker` jobs are scheduled up to 24 hours ahead. In read-only mode they raise an error and go to the retry set, which is not carried across ([#1573](https://github.com/openaustralia/morph/issues/1573)), so expect some errors in Sidekiq and Sentry. On the old server a run that finds no free slot also goes to the retry set, so look there for `RunWorker` jobs as well.
 4. Let running containers finish, or stop them, and resolve any Run whose job is in the scheduled or retry set. Redis is not carried across but the Run rows are, and `Scraper#runnable?` is false while a scraper's last Run is unfinished (verified in [`app/models/scraper.rb`](../../app/models/scraper.rb)), so a leftover unfinished Run would block that scraper's manual and automatic runs on the new server (inferred from the code, not tested). Do this before the final dump in step 3. List containers with `Morph::DockerUtils.running_containers` in a console (verified) or `docker ps`.
@@ -150,10 +150,10 @@ Action:
 2. Check nginx and `morph.target` are still stopped on the new server: `systemctl is-active nginx morph.target` prints `inactive` twice.
 3. Run the final SQLite and scraper repository delta from the old server into the [data directory](#terms) ([#1569](https://github.com/openaustralia/morph/issues/1569)). It should be short, because few `data.sqlite` files change in a week. The task is in [#1617](https://github.com/openaustralia/morph/pull/1617), which is not merged.
 4. Top up the `log_lines` archive: `rake mysql_migration:archive_log_lines`. It only adds the lines written since the last run. It must run after the freeze and before the dump, or lines from the last runs could end up in neither.
-5. Dump the old server's database: `rake mysql_migration:dump`. It takes every table, with `log_lines` cut down to the recent runs we keep. It only reads, so the old server stays a complete fallback.
+5. Stop the old site, as root on the **old** server: `systemctl stop nginx`. Even in read-only mode, API requests and sign-ins change the database, and then the check in action 8 could never match. morph.io is down from here until that check passes: about 21 minutes on the first practice run. Then dump the old server's database: `rake mysql_migration:dump`. It takes every table, with `log_lines` cut down to the recent runs we keep. It only reads, so the old server stays a complete fallback.
 6. On the **new** server only, save and then empty the `morph` database, which still holds the last practice run's data. The restore refuses a database that already has tables. Check the machine with `SELECT @@hostname;` first: it must say `morph2026`.
 7. On the new server, run `SET GLOBAL local_infile = 1;` in MySQL as root, then `rake mysql_migration:restore`, then `SET GLOBAL local_infile = 0;`. If the restore stops part way, empty the database and start it again. Do **not** run the [scrub](#terms) on this restore.
-8. Compare the two databases: `rake mysql_migration:verify`. Everything on the old server has stopped, so they should match exactly. It exits with an error on any difference, which is a no-go.
+8. Compare the two databases: `rake mysql_migration:verify`. Everything on the old server has stopped, so they should match exactly. It exits with an error on any difference, which is a no-go. Once it passes, start the old site again so people can keep reading: `systemctl start nginx` on the **old** server.
 9. Run the migrations, because the restore brings in the old server's tables: `bundle exec rake db:migrate RAILS_ENV=production` in `/srv/www/production/current`, as `deploy`. It does nothing if there are none to run.
 10. Check read-only mode is on at the new server: `bundle exec rails runner -e production 'puts SiteSetting.read_only_mode'` prints `true`. The setting comes across in the dump.
 11. Take a final Discourse backup and restore it on the new server. The hostname must be `help.morph.io`, and the DiscourseConnect URL and secret must point at `morph.io`, not at the rehearsal names (inferred from [#1567](https://github.com/openaustralia/morph/issues/1567)). Check it is still in read-only mode after the restore, and keep it there until step 6.
@@ -176,7 +176,7 @@ Check, recorded against the dry-run numbers ([#1579](https://github.com/openaust
 
 Go/no-go checkpoint (inferred): if the elapsed time is on course to overrun the announced window, stop here and use R1.
 
-Rollback point R1: wipe nothing on the old server, and take Discourse there out of read-only mode as part of R1. Make sure `local_infile` is off on the new server. Abandon the new server's data, because it can be copied again for another attempt.
+Rollback point R1: wipe nothing on the old server, start nginx there if it is stopped, and take Discourse there out of read-only mode as part of R1. Make sure `local_infile` is off on the new server. Abandon the new server's data, because it can be copied again for another attempt.
 
 ### 4. Smoke test the new server
 
@@ -188,7 +188,7 @@ Action: run the checklist in [`docs/rehearsal-smoke-test.md`](../rehearsal-smoke
 
 **The one documented exception.** Starting a run is refused while read-only mode is on: the API run endpoint returns "You currently can't start a scraper run" in that mode (verified in [`app/controllers/api_controller.rb`](../../app/controllers/api_controller.rb), `can_run`). To run the throwaway test scraper, switch read-only mode off on the new server, run that one scraper and watch live log streaming, then switch read-only mode back on. Only the tester's hosts override reaches the new server at this point. Part B of the checklist has the steps. Cron stays off throughout.
 
-Check: every item passes. Then delete the test scraper and the test account's leftovers, switch read-only mode back on, and **verify it before step 5** with the banner on a signed-out request through the same hosts override and a refused sign-in from a GitHub account that has never used morph.io (this depends on the sign-up change). Any failure is a no-go.
+Check: every item passes, the test scraper and anything else the test account made are deleted (part B, while read-only mode is off), and read-only mode is back on. **Verify that before step 5** with the banner on a signed-out request through the same hosts override and a refused sign-in from a GitHub account that has never used morph.io (this depends on the sign-up change). Any failure is a no-go.
 
 Rollback point R1: this is the last cheap exit. Nothing public has changed ([#1573](https://github.com/openaustralia/morph/issues/1573)).
 
