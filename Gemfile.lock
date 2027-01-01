@@ -410,7 +410,7 @@ GEM
       minitar (~> 0.8.0)
       powerbar (~> 1.0)
     minitest (5.26.1)
-    msgpack (1.8.4)
+    msgpack (1.8.7)
     multi_json (1.15.0)
     multi_xml (0.6.0)
     mustermann (3.1.1)
