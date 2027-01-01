@@ -16,6 +16,9 @@ module Morph
       extend T::Sig
 
       OK_MARKER = "MYSQL_MIGRATION_OK"
+      # The scripts are Python, because Ubuntu builds MySQL Shell without JavaScript. The options are written as JSON,
+      # which is also valid Python once these three words are defined.
+      JSON_WORDS = "true, false, null = True, False, None"
       # A script that connects again (the upgrade checker does) asks for the password again; spare lines are ignored
       PASSWORD_PROMPTS = 3
       UTF8MB4_COLLATION = "utf8mb4_unicode_ci"
@@ -30,7 +33,7 @@ module Morph
       sig { returns(String) }
       def upgrade_check_script
         options = { "targetVersion" => "8.4.0", "outputFormat" => "JSON" }
-        script(["util.checkForServerUpgrade(#{JSON.generate(@connection.shell_uri)}, #{JSON.generate(options)});"])
+        script(["util.check_for_server_upgrade(#{JSON.generate(@connection.shell_uri)}, #{JSON.generate(options)})"])
       end
 
       sig do
@@ -47,7 +50,7 @@ module Morph
           "where" => where.transform_keys { |table| "#{schema}.#{table}" },
           "dryRun" => dry_run
         }.merge(s3_options)
-        script(["util.dumpTables(#{JSON.generate(schema)}, #{JSON.generate(tables)}, #{JSON.generate(output_url)}, #{JSON.generate(options)});"])
+        script(["util.dump_tables(#{JSON.generate(schema)}, #{JSON.generate(tables)}, #{JSON.generate(output_url)}, #{JSON.generate(options)})"])
       end
 
       sig do
@@ -69,7 +72,7 @@ module Morph
           "dryRun" => dry_run,
           "resetProgress" => reset_progress
         }.merge(s3_options)
-        script(["util.loadDump(#{JSON.generate(input_url)}, #{JSON.generate(options)});"])
+        script(["util.load_dump(#{JSON.generate(input_url)}, #{JSON.generate(options)})"])
       end
 
       # Runs a script file against the connection. Succeeds only if mysqlsh exits cleanly and the script reached its
@@ -77,10 +80,10 @@ module Morph
       # :nocov:
       sig { params(script_body: String).returns(String) }
       def run(script_body)
-        Tempfile.create(["mysql_migration", ".js"]) do |file|
+        Tempfile.create(["mysql_migration", ".py"]) do |file|
           file.write(script_body)
           file.flush
-          argv = [@executable, "--passwords-from-stdin", "--js", "--uri", @connection.shell_uri, "--file", file.path]
+          argv = [@executable, "--passwords-from-stdin", "--py", "--uri", @connection.shell_uri, "--file", file.path]
           output = +""
           status = T.let(nil, T.nilable(Process::Status))
           Open3.popen2e(*argv) do |stdin, out, wait|
@@ -115,7 +118,7 @@ module Morph
 
       sig { params(statements: T::Array[String]).returns(String) }
       def script(statements)
-        "#{(statements + ["println(#{JSON.generate(OK_MARKER)});"]).join("\n")}\n"
+        "#{[JSON_WORDS, *statements, "print(#{JSON.generate(OK_MARKER)})"].join("\n")}\n"
       end
     end
   end
