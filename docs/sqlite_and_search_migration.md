@@ -50,21 +50,25 @@ Then add the new public key to `deploy`'s `~/.ssh/authorized_keys` there, as one
 line:
 
 ```text
-restrict,command="nice -n 19 ionice -c 3 /usr/local/bin/rrsync -ro /var/www/shared/db/scrapers" ssh-ed25519 PUBLIC_KEY morph2026-copy
+restrict,command="nice -n 19 ionice -c 3 /usr/local/bin/rrsync -ro /var/www/shared/db" ssh-ed25519 PUBLIC_KEY morph2026-copy
 ```
 
 `-ro` makes it read-only. `nice` and `ionice` let the live site go first. With
-this key the folder is the top level, so the source is `deploy@morph.io:/`. This
-was tested with Ubuntu 16.04's rsync 3.1.1 in a container, not on the live
-server. Remove the line from `authorized_keys` after cutover.
+this key, `/var/www/shared/db` is the top level, so the source is
+`deploy@morph.io:/scrapers`. With any other key that folder does not exist, so the
+copy fails instead of reading the wrong one. This was tested with Ubuntu 16.04's
+rsync 3.1.1 in a container, not on the live server.
+
+Provisioning the old server rewrites `deploy`'s `authorized_keys` and removes this
+line. Check it is still there before the final copy. Remove it after cutover.
 
 ### Settings
 
 | Variable | Meaning |
 | --- | --- |
-| `SQLITE_SOURCE` | Required. `deploy@morph.io:/` with the read-only key above |
+| `SQLITE_SOURCE` | Required. `deploy@morph.io:/scrapers` with the read-only key above |
 | `SQLITE_DESTINATION` | Required. The one shared data directory, for example `/srv/www/data/scrapers` (see below) |
-| `SSH_COMMAND` | Optional. For example `ssh -i ~/.ssh/<key> -o BatchMode=yes` |
+| `SSH_COMMAND` | The key to use, and no other: `ssh -i ~/.ssh/<copy-key> -o IdentitiesOnly=yes -o BatchMode=yes` |
 | `BWLIMIT_KBPS` | Required. The most to copy per second, in KB, so the live site stays fast. `10000` is about 10 MB a second, or about 3 and a half hours for 123 GB |
 | `DRY_RUN` | `1` lists what would be copied or deleted, and changes nothing |
 | `LOG_FILE` | Optional. Appends one JSON line per run, for the dry run record |

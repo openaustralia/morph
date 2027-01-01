@@ -55,6 +55,12 @@ RSpec.describe Morph::SqliteMigration::Sync do
       expect { sync }.to error_with(source: "rsync://olduser:fictional@old.example.org/x", message: /password/)
     end
 
+    ["/", "old.example.org:/", "olduser@old.example.org://"].each do |source|
+      it "refuses #{source} as the source" do
+        expect { sync }.to error_with(source: source, message: /not a whole disk/)
+      end
+    end
+
     it "refuses a destination on another server" do
       expect { sync }.to error_with(destination: "old.example.org:/srv/scrapers", message: /on this server/)
     end

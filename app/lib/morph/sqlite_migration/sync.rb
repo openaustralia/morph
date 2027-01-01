@@ -24,6 +24,7 @@ module Morph
       extend T::Sig
 
       CREDENTIALS_IN_URL = %r{\A(?:rsync://)?[^/@\s:]+:[^/@\s]*@}
+      WHOLE_DISK = %r{(?:\A|:)/+\z}
       # rsync exits 24 when files vanish between listing and copying
       VANISHED = 24
 
@@ -122,6 +123,8 @@ module Morph
         [source, destination].each do |location|
           raise Error, "do not put a password in a location, use ssh keys or an agent" if location.match?(CREDENTIALS_IN_URL)
         end
+        raise Error, "source must be the scrapers folder, not a whole disk" if source.match?(WHOLE_DISK)
+
         check_destination!(destination, hostname)
         raise Error, "a speed limit is required, so the copy cannot slow the live server down" if bwlimit.nil?
         raise Error, "the delta needs max_delete, so a wrong source cannot empty the destination" if mode == :delta && max_delete.nil?

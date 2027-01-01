@@ -29,6 +29,13 @@ RSpec.describe Morph::SqliteMigration::Sync, skip: (system("rsync --version", ou
       expect(File.read(File.join(destination, "data.sqlite"))).to eq("new")
     end
 
+    it "updates a database that has changed" do
+      copy(:bulk)
+      File.write(File.join(source, "data.sqlite"), "newer data")
+      copy(:delta)
+      expect(File.read(File.join(destination, "data.sqlite"))).to eq("newer data")
+    end
+
     it "keeps leftover files in a bulk copy" do
       copy(:bulk)
       expect(File).to exist(File.join(destination, "data.sqlite-journal"))
