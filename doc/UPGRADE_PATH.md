@@ -96,7 +96,7 @@ plan upgrades morph in place
 | 4 | New Ubuntu 24.04 rehearsal server via infrastructure repo; Ruby 3.4 app verification; disk cleanup | rehearsal server | can start in parallel with 1–3 |
 | 5 | Data migration (MySQL 8.0 + utf8mb4), cutover at Ruby 3.4, decommission old server | both | 3 + 4 |
 | 6 | Rails 7.2 → 8.0 → 8.1; gem unblocks | new server | 5 |
-| 7 | Buildstep heroku-24 working; old stacks deprecated; examples updated | new server | 5 (host Docker); can prepare earlier |
+| 7 | Buildstep heroku-24 working, heroku-26 added; old stacks deprecated; examples updated | new server | 5 (host Docker); can prepare earlier |
 | 8 | Observability (OTel, Honeybadger retirement), backup monitoring, ancillary devops | new server | 5 |
 
 Phases 1–3 (application) and Phase 4 (infrastructure) are independent tracks.
@@ -479,7 +479,7 @@ in Phase 4d/5),
    8.x) is satisfied by the coverage work in #1437/#1436 — extend where
    gaps are found rather than blocking on a coverage number.
 
-### Phase 7 — Buildstep: working heroku-24, retire old stacks
+### Phase 7 — Buildstep: working heroku-24, add heroku-26, retire old stacks
 
 Repository: <https://github.com/openaustralia/buildstep> (changes land
 there; tracking stays in morph issues).
@@ -497,36 +497,56 @@ Issues: [#1476](https://github.com/openaustralia/morph/issues/1476),
 [#1336](https://github.com/openaustralia/morph/issues/1336),
 [#1337](https://github.com/openaustralia/morph/issues/1337).
 
+Scope agreed 31 December 2026: update heroku-24, then add heroku-26. All
+five languages (Ruby, Python, PHP, Perl and Node.js) must work. The images
+only need to run on the new server's Docker Engine. cedar-14 and heroku-18
+are frozen: the published images keep running scrapers and are not rebuilt.
+See buildstep's `docs/adr/0001`. (Revision drafted with Claude Code,
+claude-sonnet-5-6.)
+
 1. **Re-test heroku-24 on the new Docker host** (rehearsal server from 4d). The
    clone3/seccomp failure class (#1473) should be resolved by the current
-   Docker Engine. Then re-evaluate the open workaround PRs: buildstep#7
-   (clone3-workaround) and buildstep#5 (sequential DNS) — merge only if a
-   failure mode remains on the new host; otherwise close with an
-   explanation. If production cutover is still months away and scraper
-   breakage is acute, merging them as *interim* mitigation for the old host
-   is acceptable, but they must be reverted after Phase 5.
-2. **Keep the base current:** bump `Dockerfile.heroku-24` to the latest
-   `gliderlabs/herokuish` release tag for heroku-24 whenever touched;
-   refresh Chrome + matching chromedriver pins; keep the mitmproxy CA cert
-   handling as documented in the buildstep README.
-3. **Ruby on heroku-24** (#1464, highest priority per #1476): fix the
-   buildpack bootstrap failure ("Failed to download a Ruby executable for
-   bootstrapping" / "File name too long") — verify the herokuish-bundled
-   Ruby buildpack version supports heroku-24's S3 layout, and stop morph
-   stripping `BUNDLED WITH` from Gemfile.lock so modern Bundler versions
-   work (morph-side change in the app build code).
-4. **Python on heroku-24** (#1446/#1450/#1451/#1462): Python 3 only.
-   Publish/adopt the python3 branch of scraperwiki-python (#1450); document
-   that python2 is unsupported on heroku-24 (#1451); make missing
-   `requirements.txt` default sanely instead of attempting a python2
-   scraperwiki install (#1205).
-5. **Example scrapers and language support decision** (#1443–#1448): update
-   Ruby and Python examples to heroku-24 with current runtimes and verify
-   they run end-to-end on the rehearsal server; then decide per #1476 whether PHP,
-   Node.js and Perl are worth fixing (63/18/5 daily scrapers respectively)
-   or get deprecation notices and removal from the supported-languages
-   documentation.
-6. **Flip the default and deprecate old stacks** (morph-side):
+   Docker Engine. Once the rehearsal server confirms it, close buildstep#7
+   (clone3-workaround) and buildstep#5 (sequential DNS) with an explanation.
+2. **Update the heroku-24 image:** bump to the latest
+   `gliderlabs/herokuish` release for heroku-24; pin Chrome and chromedriver
+   to the same Chrome for Testing version; drop the expired mitmproxy
+   certificate and `pip.conf`, and remove
+   `ENV NODE_TLS_REJECT_UNAUTHORIZED 0` from morph's build. Merges publish
+   `heroku-24-rc` only; a manual step moves a tested image to `heroku-24`
+   and also gives it a dated tag. Give the current image a dated tag before
+   first replacing it.
+3. **Test every language on every PR** in buildstep: a sample scraper for
+   each builds, runs and writes to SQLite. Confirm once on the rehearsal
+   server, because morph's build steps differ from a plain Docker build.
+4. **Fix what stops a language working**, in buildstep or morph:
+   - Ruby (#1464): the buildpack bootstrap failure ("Failed to download a
+     Ruby executable for bootstrapping" / "File name too long"), and confirm
+     that the Bundler version in Gemfile.lock is honoured. The log in #1464
+     shows `BUNDLED WITH` being removed during the Heroku Ruby buildpack
+     step, not by morph's own code.
+   - Python (#1446/#1450/#1451/#1462): Python 3 only. Publish or adopt the
+     python3 branch of scraperwiki-python (#1450), document that python2 is
+     unsupported (#1451), and give a missing `requirements.txt` a sensible
+     default (#1205).
+   - PHP, Node.js and Perl (#1445, #1448, #1447). The Perl buildpack is third
+     party and was last changed in December 2022.
+   - Update the example scrapers (#1443–#1448).
+5. **Add heroku-26:** the same Dockerfile with the stack version as a build
+   argument, released as heroku-24 is, and added to morph's `PLATFORMS`.
+   It releases once all five languages pass on it, and does not hold up
+   heroku-24 or the cutover.
+6. **OAF's scrapers** (`planningalerts-scrapers`, 66 unarchived repos on
+   31 December 2026, all Ruby) must work on heroku-24 with minimal updates:
+   `platform`, the Ruby version (to 3.4) and `Gemfile.lock`, with code
+   changes only where a scraper still fails. A script in buildstep, run on
+   demand, builds each one and runs it against its live site, and records
+   the result. Confirm those needing the Australian proxy on the rehearsal
+   server. Open PRs after the rehearsal server passes and merge them after
+   cutover, because heroku-24 does not run properly on the old server
+   (#1473).
+
+7. **Flip the default and deprecate old stacks** (morph-side):
    `DEFAULT_PLATFORM` cedar-14 → heroku-24 in
    `app/lib/morph/docker_runner.rb`; notify owners of scrapers still
    pinned to cedar-14/heroku-18 (site banner + email), with a published
@@ -534,7 +554,7 @@ Issues: [#1476](https://github.com/openaustralia/morph/issues/1476),
    deprecation window, remove `cedar-14`/`heroku-18` from `PLATFORMS` and
    delete `Dockerfile.cedar-14`/`Dockerfile.heroku-18` from buildstep
    (#1334/#1335 close as won't-fix-by-removal).
-7. **Docs**: how to run buildstep locally (#1339), updated platform docs
+8. **Docs**: how to run buildstep locally (#1339), updated platform docs
    (#1223, #1451).
 
 ### Phase 8 — Observability and ancillary upgrades
@@ -601,7 +621,7 @@ Every phase must pass before the next begins:
 6. For server/DB phases additionally: backup + restore drill, error-tracker
    quiet for 48h post-deploy, per-table row-count/checksum comparison after
    data migration.
-7. For buildstep: the Ruby and Python example scrapers run end-to-end on
+7. For buildstep: the example scrapers for all five languages run end-to-end on
    heroku-24 on the rehearsal server *and* production before any
    deprecation comms go out.
 8. **Week-8 go/no-go (target: mid-October 2026):** if the rehearsal server
@@ -663,7 +683,7 @@ resolved in the 20 August 2026 revision and are marked **Decided**:
 | Managed database | **Moot while hosting stays Linode** (#1375) | — | Was only meaningful if AWS had been chosen. |
 | Postgres (#1058) | Stay MySQL vs migrate | Not in this plan | Explicitly out of scope; utf8mb4 MySQL 8 is the target. Revisit after Rails 8.1. |
 | Search | ES 7.17 vs ES 8.x vs OpenSearch | After Phase 6 | searchkick 5 supports all three; 7.17 is safe through this plan. |
-| PHP / Node.js / Perl support | Fix on heroku-24 vs deprecate | Phase 7 step 5 | Usage data in #1476. |
+| PHP / Node.js / Perl support | **Decided (31 Dec 2026): all five languages must work** | — | Usage data in #1476. |
 | Ruby version manager on servers | **Superseded: rbenv on the new server** (#1566, #1575). The 20 Aug 2026 decision to keep rvm no longer applies. | Phase 4a | The new roles follow the They Vote for You 2026 pattern. `capistrano-rvm` stays only for the `staging` and `local` stages. |
 | Live-updates stack | Keep Faye/render_sync vs Turbo Streams/ActionCable | Phase 6 step 5 | render_sync fork is unmaintained; scope carefully — it touches core UX. |
 | Cron/APM monitoring scope in Sentry | Errors only vs cron vs APM | Phase 8 | Depends on sponsored plan quotas (#1474 discussion). The Sentry gems themselves land in Phase 1. |
