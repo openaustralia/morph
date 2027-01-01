@@ -17,7 +17,7 @@ gem "rails", "7.0.10"
 gem "mysql2"
 # Morph::Database relies on the type translation API that sqlite3 2.0 removed,
 # so stay on 1.7 for now (#1584). 1.7 has no precompiled gem for Ruby 3.4, so it builds from source.
-gem "sqlite3", "~> 1.7"
+gem "sqlite3", "~> 2.10"
 
 gem "bootstrap-sass"
 # Used to put images inside pulldowns
