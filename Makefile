@@ -115,7 +115,7 @@ ssh-known-hosts:
 # legacy builder used for scraper compiles fails with "no match for
 # platform in manifest" (see ADR 0006).
 dev-scraper-images: ## Pull the buildstep scraper base images in a form that works in the containerised dev environment
-	for tag in cedar-14 heroku-18 heroku-24; do \
+	for tag in cedar-14 heroku-18 heroku-24 heroku-26; do \
 		digest=$$(docker buildx imagetools inspect openaustralia/buildstep:$$tag --format '{{ if .Manifest.Manifests }}{{ range .Manifest.Manifests }}{{ if and (eq .Platform.Architecture "amd64") (eq .Platform.OS "linux") }}{{ .Digest }}{{ end }}{{ end }}{{ end }}'); \
 		if [ -n "$$digest" ]; then \
 			docker pull openaustralia/buildstep@$$digest && \
