@@ -160,7 +160,7 @@ Action:
 12. Clear the new server's Redis if anything is in it. Redis is not carried across ([#1569](https://github.com/openaustralia/morph/issues/1569)).
 13. Rebuild the Elasticsearch index from the restored database. It is never migrated ([#1572](https://github.com/openaustralia/morph/issues/1572)). `bundle exec rake searchkick:reindex:all RAILS_ENV=production` is what the daily cron job runs. [#1617](https://github.com/openaustralia/morph/pull/1617) adds a task that also compares the counts.
 14. Install the production-only settings that the rehearsal stage never held: Postal credentials ([#1573](https://github.com/openaustralia/morph/issues/1573)), the Sentry production DSN ([#1574](https://github.com/openaustralia/morph/issues/1574)) and the production restic credentials (`morph_backups: true`, [#1579](https://github.com/openaustralia/morph/issues/1579)). Backups also need `cron_enabled`, so nothing runs until step 6.
-15. Start nginx and `morph.target` on the new server. Cron stays off.
+15. Start nginx and `morph.target` on the new server. Cron stays off. Open the home page and wait for it to load. On the first practice run it did not respond for the first few minutes, then worked without any change.
 
 Steps 4 to 8 run on the new server, with the settings in [`docs/mysql_migration.md`](../mysql_migration.md). The `help.morph.io` redirect needs no step: only the old server has it, so it stops applying when DNS moves.
 
@@ -171,6 +171,9 @@ Measured so far, on the first practice run ([#1590](https://github.com/openaustr
 | Dump, 4 threads | 14 min 21 s |
 | Restore, 4 threads | 4 min 44 s |
 | Verify | 1 min 56 s |
+| Search reindex | 19 min 56 s |
+
+That is about 41 minutes. The real reindex will take longer, because it also counts the rows in every scraper's `data.sqlite`, and those files were not on the new server yet.
 
 Check, recorded against the dry-run numbers ([#1579](https://github.com/openaustralia/morph/issues/1579), data-migration verification): MySQL row counts and checksums, SQLite file counts and sizes, Elasticsearch document counts. `SHOW VARIABLES LIKE 'local_infile';` shows `OFF` again after the load; `rake mysql_migration:verify` passed; Discourse is in read-only mode on both servers; no migration is pending; `help.morph.io`, when overridden to the new server, serves Discourse; the restic and other scheduled jobs have not run. Record the elapsed time of this whole step.
 
