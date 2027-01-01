@@ -4,6 +4,7 @@
 require "json"
 require "open3"
 require "shellwords"
+require "socket"
 
 module Morph
   module SqliteMigration
@@ -16,6 +17,9 @@ module Morph
     # has (an agent or a key named in `ssh_command`). Re-running after an
     # interruption resumes, because rsync skips files that already match and
     # --inplace carries on from what a half-copied file already has.
+    #
+    # It reads from the live server, so a speed limit is required, and it only
+    # writes to a local folder on the new server.
     class Sync
       extend T::Sig
 
@@ -35,7 +39,7 @@ module Morph
       def self.positive_integer(name, value)
         return nil if value.nil? || value.strip.empty?
 
-        number = T.let(Integer(value, exception: false), T.nilable(Integer))
+        number = T.let(Integer(value, 10, exception: false), T.nilable(Integer))
         raise Error, "#{name} must be a whole number above 0" if number.nil? || number < 1
 
         number
@@ -105,12 +109,12 @@ module Morph
 
       sig do
         params(
-          source: String, destination: String, mode: Symbol, delete: T::Boolean, max_delete: T.nilable(Integer),
-          bwlimit: T.nilable(Integer), ssh_command: T.nilable(String), dry_run: T::Boolean, runner: Runner
+          source: String, destination: String, mode: Symbol, bwlimit: T.nilable(Integer), max_delete: T.nilable(Integer),
+          ssh_command: T.nilable(String), dry_run: T::Boolean, hostname: String, runner: Runner
         ).void
       end
-      def initialize(source:, destination:, mode:, delete: false, max_delete: nil, bwlimit: nil,
-                     ssh_command: nil, dry_run: false, runner: DEFAULT_RUNNER)
+      def initialize(source:, destination:, mode:, bwlimit: nil, max_delete: nil, ssh_command: nil,
+                     dry_run: false, hostname: Socket.gethostname, runner: DEFAULT_RUNNER)
         raise Error, "mode must be bulk or delta" unless %i[bulk delta].include?(mode)
         raise Error, "source is required" if source.strip.empty?
         raise Error, "destination is required" if destination.strip.empty?
@@ -118,15 +122,17 @@ module Morph
         [source, destination].each do |location|
           raise Error, "do not put a password in a location, use ssh keys or an agent" if location.match?(CREDENTIALS_IN_URL)
         end
-        raise Error, "delete needs max_delete, so a wrong source cannot empty the destination" if delete && max_delete.nil?
+        check_destination!(destination, hostname)
+        raise Error, "a speed limit is required, so the copy cannot slow the live server down" if bwlimit.nil?
+        raise Error, "the delta needs max_delete, so a wrong source cannot empty the destination" if mode == :delta && max_delete.nil?
 
         # A trailing slash copies the contents, not a nested scrapers/scrapers
         @source = T.let(with_trailing_slash(source), String)
         @destination = T.let(with_trailing_slash(destination), String)
         @mode = mode
-        @delete = delete
-        @max_delete = max_delete
-        @bwlimit = bwlimit
+        @bwlimit = T.let(bwlimit, Integer)
+        # The bulk copy never deletes, even if MAX_DELETE is still set from a delta
+        @max_delete = T.let(mode == :delta ? max_delete : nil, T.nilable(Integer))
         @ssh_command = ssh_command
         @dry_run = dry_run
         @runner = runner
@@ -134,11 +140,12 @@ module Morph
 
       sig { returns(T::Array[String]) }
       def command
-        argv = %w[rsync -a --inplace --stats]
-        argv << "--dry-run" if @dry_run
-        argv << "--bwlimit=#{@bwlimit}" if @bwlimit
+        argv = ["rsync", "-a", "--inplace", "--stats", "--bwlimit=#{@bwlimit}"]
+        argv.push("--dry-run", "--itemize-changes") if @dry_run
         argv.push("-e", @ssh_command) if @ssh_command
-        argv.push("--delete", "--max-delete=#{@max_delete}") if @delete
+        # The delta always deletes. A data.sqlite-journal left over from the bulk copy
+        # would make SQLite undo the newest changes the next time it opens the database.
+        argv.push("--delete", "--max-delete=#{@max_delete}") if @max_delete
         argv.push(@source, @destination)
       end
 
@@ -164,8 +171,10 @@ module Morph
         build_result(status, elapsed, output.join)
       end
 
-      sig { params(text: String).returns(T::Hash[Symbol, Integer]) }
-      def self.parse_stats(text)
+      sig { params(output: String).returns(T::Hash[Symbol, Integer]) }
+      def self.parse_stats(output)
+        # rsync prints file names as they are, and not every name is valid UTF-8
+        text = output.scrub
         {
           files_transferred: stat(text, /Number of (?:regular )?files transferred: ([\d,.]+)/),
           file_bytes: stat(text, /Total transferred file size: ([\d,.]+)/),
@@ -188,6 +197,17 @@ module Morph
       end
 
       private
+
+      # An absolute path is always on this machine, because rsync's remote locations start with a host
+      sig { params(destination: String, hostname: String).void }
+      def check_destination!(destination, hostname)
+        raise Error, "destination must be a full path on this server, starting with /" unless destination.start_with?("/")
+
+        new_server = MysqlMigration::TargetGuard::NEW_SERVER_NAME
+        return if hostname == new_server
+
+        raise Error, "refusing to copy onto #{hostname}: only #{new_server} is allowed, and this could be the live server"
+      end
 
       sig { params(location: String).returns(String) }
       def with_trailing_slash(location)
