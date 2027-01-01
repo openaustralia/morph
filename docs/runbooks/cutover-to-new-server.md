@@ -170,7 +170,7 @@ Measured so far, on the first practice run ([#1590](https://github.com/openaustr
 | --- | --- |
 | Dump, 4 threads | 14 min 21 s |
 | Restore, 4 threads | 4 min 44 s |
-| Verify | not run yet |
+| Verify | 1 min 56 s |
 
 Check, recorded against the dry-run numbers ([#1579](https://github.com/openaustralia/morph/issues/1579), data-migration verification): MySQL row counts and checksums, SQLite file counts and sizes, Elasticsearch document counts. `SHOW VARIABLES LIKE 'local_infile';` shows `OFF` again after the load; `rake mysql_migration:verify` passed; Discourse is in read-only mode on both servers; no migration is pending; `help.morph.io`, when overridden to the new server, serves Discourse; the restic and other scheduled jobs have not run. Record the elapsed time of this whole step.
 
