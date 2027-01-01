@@ -1,0 +1,5 @@
+# actionlint 1.7.12 doesn't know about ubuntu-26.04 yet (https://github.com/rhysd/actionlint/issues/682).
+# Delete this file once Qlty uses a version that does.
+self-hosted-runner:
+  labels:
+    - ubuntu-26.04

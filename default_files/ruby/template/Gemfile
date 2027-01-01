@@ -8,6 +8,8 @@ source "https://rubygems.org"
 
 ruby "3.2.2"
 
+# heroku-18 is too old for the current versions of nokogiri and sqlite3, so upgrade
+# them together with the platform file
 gem "mechanize", "~> 2.14.0"
 gem "nokogiri", "~> 1.17.2"
 gem "scraperwiki", git: "https://github.com/openaustralia/scraperwiki-ruby.git", branch: "morph_defaults"

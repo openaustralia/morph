@@ -53,6 +53,7 @@ describe "Hardcoded domain references", type: :request do
       "/admin/owners/:id/edit", # FIXME: undefined method `inputs' for #<ActiveAdmin::ResourceDSL:0x000060e57f6c4d80>
       "/sync/refetch", # FIXME: Html response status 400 (params needed?)
       "/*id/data", # FIXME: Html response status 401 (params and an sqlite db needed?)
+      "/api/scrapers/*id", # JSON only, needs an admin API key rather than a session (401)
       "/scrapers/github_form", # FIXME: Couldn't find Owner without an ID (id required?)
       "/*id/settings" # FIXME: later - some wierd permission error that doesnt happen in practice (ActiveRecord::RecordNotFound)
     ]
@@ -61,7 +62,7 @@ describe "Hardcoded domain references", type: :request do
   let(:legit_references) do
     [
       "morph.io is open source",
-      # remove app/views/static/_introducing.md
+      # remove app/views/static/_introducing.html.haml
       /Unlock real data from websites like.*share morph.io with you/,
       # remove app/views/static/_signed_out_index.html.haml
       "https://morph.io/rezzo",

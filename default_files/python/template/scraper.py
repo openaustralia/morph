@@ -48,8 +48,8 @@ class Scraper:
             )
         ''')
 
-        for h1 in root.cssselect("h1"):
-            value = h1.text_content().strip()
+        for title in root.cssselect("title"):
+            value = title.text_content().strip()
             # Write out to the sqlite database
             cursor.execute('''
                 INSERT OR REPLACE INTO data (name) VALUES (?)

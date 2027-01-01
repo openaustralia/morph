@@ -59,49 +59,71 @@ describe Morph::Runner do
       expect(SynchroniseRepoService).not_to have_received(:call)
     end
 
-    # FIXME: Fix spec causes code to unexpectedly reach T.absurd(error)
-    # it "handles NoAppInstallationForOwner error" do
-    #   scraper = create(:scraper, name: "test-scraper", owner: run.owner)
-    #   run.update(scraper: scraper)
-    #   allow(SynchroniseRepoService).to receive(:call).and_return(Morph::GithubAppInstallation::NoAppInstallationForOwner)
-    #   allow(runner).to receive(:error)
-    #
-    #   runner.synch_and_go!
-    #   expect(runner).to have_received(:error).with(hash_including(status_code: 999, text: /Please install the Morph Github App/))
-    # end
+    shared_examples "a run that stops before the scraper starts" do |error, message|
+      let(:scraper) { create(:scraper, name: "test-scraper", owner: run.owner) }
+      let(:logged) { [] }
 
-    # FIXME: Fix spec causes code to unexpectedly reach T.absurd(error)
-    # it "handles AppInstallationNoAccessToRepo error" do
-    #   scraper = create(:scraper, name: "test-scraper", owner: run.owner)
-    #   run.update(scraper: scraper)
-    #   allow(SynchroniseRepoService).to receive(:call).and_return(Morph::GithubAppInstallation::AppInstallationNoAccessToRepo)
-    #   allow(runner).to receive(:error)
-    #
-    #   runner.synch_and_go!
-    #   expect(runner).to have_received(:error).with(hash_including(status_code: 999, text: /needs access to the repository/))
-    # end
+      before do
+        run.update!(scraper: scraper)
+        # An instance, because that's what the service returns. The class itself matches none of the errors
+        allow(SynchroniseRepoService).to receive(:call).and_return(error.new)
+        allow(Morph::DockerRunner).to receive(:compile_and_start_run)
+        allow(runner).to receive(:sync_update) # faye
+        runner.synch_and_go! { |_timestamp, stream, text| logged << [stream, text] }
+      end
 
-    # FIXME: Fix spec causes code to unexpectedly reach T.absurd(error)
-    # it "handles RepoNeedsToBePublic error" do
-    #   scraper = create(:scraper, name: "test-scraper", owner: run.owner)
-    #   run.update(scraper: scraper)
-    #   allow(SynchroniseRepoService).to receive(:call).and_return(SynchroniseRepoService::RepoNeedsToBePublic)
-    #   allow(runner).to receive(:error)
-    #
-    #   runner.synch_and_go!
-    #   expect(runner).to have_received(:error).with(hash_including(status_code: 999, text: /needs to be made public/))
-    # end
+      it "tells the person what went wrong" do
+        expect(logged).to contain_exactly([:internalerr, a_string_matching(message)])
+      end
 
-    # FIXME: Fix spec causes code to unexpectedly reach T.absurd(error)
-    # it "handles RepoNeedsToBePrivate error" do
-    #   scraper = create(:scraper, name: "test-scraper", owner: run.owner)
-    #   run.update(scraper: scraper)
-    #   allow(SynchroniseRepoService).to receive(:call).and_return(SynchroniseRepoService::RepoNeedsToBePrivate)
-    #   allow(runner).to receive(:error)
-    #
-    #   runner.synch_and_go!
-    #   expect(runner).to have_received(:error).with(hash_including(status_code: 999, text: /needs to be made private/))
-    # end
+      it "finishes the run as failed" do
+        expect(run.reload).to have_attributes(status_code: 999, finished_at: be_present)
+      end
+
+      it "updates the scraper's page" do
+        expect(runner).to have_received(:sync_update).with(scraper)
+      end
+
+      it "doesn't start a container" do
+        expect(Morph::DockerRunner).not_to have_received(:compile_and_start_run)
+      end
+    end
+
+    context "when the GitHub App isn't installed for the owner" do
+      it_behaves_like "a run that stops before the scraper starts",
+                      Morph::GithubAppInstallation::NoAppInstallationForOwner,
+                      /Please install the Morph Github App on testuser/
+    end
+
+    context "when the GitHub App can't access the repository" do
+      it_behaves_like "a run that stops before the scraper starts",
+                      Morph::GithubAppInstallation::AppInstallationNoAccessToRepo,
+                      /installed on testuser needs access to the repository test-scraper/
+    end
+
+    context "when the code can't be synchronised" do
+      it_behaves_like "a run that stops before the scraper starts",
+                      Morph::GithubAppInstallation::SynchroniseRepoError,
+                      /problem getting the latest scraper code from GitHub/
+    end
+
+    context "when GitHub refuses access to the repository" do
+      it_behaves_like "a run that stops before the scraper starts",
+                      Morph::GithubAppInstallation::NoAccessToRepo,
+                      /problem getting the latest scraper code from GitHub/
+    end
+
+    context "when the scraper is public but its repository is private" do
+      it_behaves_like "a run that stops before the scraper starts",
+                      SynchroniseRepoService::RepoNeedsToBePublic,
+                      %r{testuser/test-scraper needs to be made public}
+    end
+
+    context "when the scraper is private but its repository is public" do
+      it_behaves_like "a run that stops before the scraper starts",
+                      SynchroniseRepoService::RepoNeedsToBePrivate,
+                      %r{testuser/test-scraper needs to be made private}
+    end
   end
 
   describe ".go", docker: true do
@@ -318,7 +340,8 @@ describe Morph::Runner do
       Dir.chdir(run.repo_path) do
         system "git init -q ."
         system "git add ."
-        system "git commit -q -m 'Initial commit'"
+        # The containers have no git identity, and without one the commit fails
+        system "git -c user.name=Test -c user.email=test@example.com commit -q -m 'Initial commit'"
       end
       # Ensure the database paths exist
       FileUtils.mkdir_p(File.dirname(run.database.sqlite_db_path))
