@@ -53,6 +53,9 @@ settings. This was checked with the database missing in the test environment
 only. If production mode objects to a database that does not exist yet, run
 `rails db:create` first: `restore` then fixes its charset and collation.
 
+The scripts given to MySQL Shell are Python, because Ubuntu's `mysql-shell`
+package is built without JavaScript. Oracle's own builds have both.
+
 Passwords reach MySQL Shell on stdin and the options go in a generated script
 file, so no credential or long filter appears in a process list.
 

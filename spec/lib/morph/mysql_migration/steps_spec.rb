@@ -101,7 +101,7 @@ describe Morph::MysqlMigration::Steps do
       steps.dump
 
       script = shell.scripts.first
-      expect(script).to include("util.dumpTables", '"consistent":true', "owners", "log_lines")
+      expect(script).to include("util.dump_tables", '"consistent":true', "owners", "log_lines")
       expect(script).to match(/"#{database}\.log_lines":"run_id IS NULL OR run_id >= \d+"/)
       expect(report("dump")).to include("outcome" => "succeeded")
       expect(report("dump")["retention"]).to include("expected_row_count" => 1)
