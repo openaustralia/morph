@@ -7,11 +7,13 @@ module Morph
   module SqliteMigration
     # A listing of every regular file under a directory, with its size in bytes.
     #
-    # The text form is one `relative/path<TAB>size` line per file, sorted. The
-    # old server runs main on Ruby 3.0.7 and cannot run this class, so it makes
-    # the same listing with plain shell:
+    # The text form is one `relative/path<TAB>size` record per file, sorted, each
+    # ending in a null byte, because a file name can contain anything else. Names
+    # are kept as raw bytes, because not all of them are valid UTF-8. The old
+    # server runs main on Ruby 3.0.7 and cannot run this class, so it makes the
+    # same listing with plain shell:
     #
-    #   find db/scrapers -type f -printf '%P\t%s\n' | sort > manifest.tsv
+    #   find db/scrapers/ -type f -printf '%P\t%s\0' | sort -z > manifest.tsv
     #
     # This class only reads. It never writes to the directory it scans.
     class Manifest
@@ -60,7 +62,7 @@ module Morph
           end
           next unless stat.file?
 
-          sizes[path.delete_prefix(prefix)] = stat.size
+          sizes[path.b.delete_prefix(prefix.b)] = stat.size
         end
         new(sizes)
       end
@@ -68,13 +70,10 @@ module Morph
       sig { params(text: String).returns(Manifest) }
       def self.parse(text)
         sizes = T.let({}, T::Hash[String, Integer])
-        text.each_line.with_index(1) do |line, number|
-          line = line.chomp
-          next if line.empty?
-
+        text.b.split("\0").each.with_index(1) do |record, number|
           # Split on the last tab, because a file name can contain tabs
-          path, _tab, size = line.rpartition("\t")
-          raise ArgumentError, "line #{number} is not path<TAB>size" if path.empty? || !size.match?(/\A\d+\z/)
+          path, _tab, size = record.rpartition("\t")
+          raise ArgumentError, "record #{number} is not path<TAB>size" if path.empty? || !size.match?(/\A\d+\z/)
 
           sizes[path] = size.to_i
         end
@@ -83,7 +82,7 @@ module Morph
 
       sig { returns(String) }
       def to_s
-        sizes.sort.map { |path, size| "#{path}\t#{size}\n" }.join
+        sizes.sort.map { |path, size| "#{path}\t#{size}\0" }.join
       end
 
       # File and byte counts overall, for *.sqlite files, and for each top level

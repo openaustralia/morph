@@ -148,7 +148,7 @@ Action:
 
 1. Put Discourse in read-only mode as the final dump starts ([#1579](https://github.com/openaustralia/morph/issues/1579)). Use Discourse's own read-only mode. The mechanism is not verified here, so take it from the practice run.
 2. Check nginx and `morph.target` are still stopped on the new server: `systemctl is-active nginx morph.target` prints `inactive` twice.
-3. Run the final SQLite and scraper repository delta from the old server into the [data directory](#terms) ([#1569](https://github.com/openaustralia/morph/issues/1569)). It should be short, because few `data.sqlite` files change in a week. The task is in [#1617](https://github.com/openaustralia/morph/pull/1617), which is not merged.
+3. Run the final SQLite and scraper repository delta from the old server into the [data directory](#terms) ([#1569](https://github.com/openaustralia/morph/issues/1569)). It should be short, because few `data.sqlite` files change in a week. Run `rake app:sqlite_migration:delta` on the **new** server with `DRY_RUN=1` first and check what it would delete, then run it for real. It needs read-only mode on there too. The settings are in [`docs/sqlite_and_search_migration.md`](../sqlite_and_search_migration.md).
 4. Top up the `log_lines` archive: `rake mysql_migration:archive_log_lines`. It only adds the lines written since the last run. It must run after the freeze and before the dump, or lines from the last runs could end up in neither.
 5. Stop the old site, as root on the **old** server: `systemctl stop nginx`. Even in read-only mode, API requests and sign-ins change the database, and then the check in action 8 could never match. morph.io is down from here until that check passes: about 21 minutes on the first practice run. Then dump the old server's database: `rake mysql_migration:dump`. It takes every table, with `log_lines` cut down to the recent runs we keep. It only reads, so the old server stays a complete fallback.
 6. On the **new** server only, save and then empty the `morph` database, which still holds the last practice run's data. The restore refuses a database that already has tables. Check the machine with `SELECT @@hostname;` first: it must say `morph2026`.
@@ -158,7 +158,7 @@ Action:
 10. Check read-only mode is on at the new server: `bundle exec rails runner -e production 'puts SiteSetting.read_only_mode'` prints `true`. The setting comes across in the dump.
 11. Take a final Discourse backup and restore it on the new server. The hostname must be `help.morph.io`, and the DiscourseConnect URL and secret must point at `morph.io`, not at the rehearsal names (inferred from [#1567](https://github.com/openaustralia/morph/issues/1567)). Check it is still in read-only mode after the restore, and keep it there until step 6.
 12. Clear the new server's Redis if anything is in it. Redis is not carried across ([#1569](https://github.com/openaustralia/morph/issues/1569)).
-13. Rebuild the Elasticsearch index from the restored database. It is never migrated ([#1572](https://github.com/openaustralia/morph/issues/1572)). `bundle exec rake searchkick:reindex:all RAILS_ENV=production` is what the daily cron job runs. [#1617](https://github.com/openaustralia/morph/pull/1617) adds a task that also compares the counts.
+13. Rebuild the Elasticsearch index from the restored database. It is never migrated ([#1572](https://github.com/openaustralia/morph/issues/1572)). `bundle exec rake searchkick:reindex:all RAILS_ENV=production` is what the daily cron job runs. `rake app:search_migration:reindex` does the same and also compares the counts.
 14. Install the production-only settings that the rehearsal stage never held: Postal credentials ([#1573](https://github.com/openaustralia/morph/issues/1573)), the Sentry production DSN ([#1574](https://github.com/openaustralia/morph/issues/1574)) and the production restic credentials (`morph_backups: true`, [#1579](https://github.com/openaustralia/morph/issues/1579)). Backups also need `cron_enabled`, so nothing runs until step 6.
 15. Start nginx and `morph.target` on the new server. Cron stays off. Open the home page and wait for it to load. On the first practice run it did not respond for the first few minutes, then worked without any change.
 
@@ -338,7 +338,7 @@ Read on 1 January 2027 against `main2026`, and `main` in the infrastructure repo
 - Read-only mode refusing new sign-ups, on both servers.
 - Certificates through Cloudflare DNS in the infrastructure `morph` role.
 - The S3 bucket and login for the `log_lines` archive.
-- The SQLite copy and search tasks ([#1617](https://github.com/openaustralia/morph/pull/1617)), and the Discourse trial restore ([#1586](https://github.com/openaustralia/morph/issues/1586)).
+- A practice run of the SQLite copy ([#1589](https://github.com/openaustralia/morph/issues/1589)), including the read-only ssh key it needs on the old server, and the Discourse trial restore ([#1586](https://github.com/openaustralia/morph/issues/1586)).
 - How the new server reads the old server's MySQL and files.
 - Where to announce the move while the forum is redirected.
 - Whether to turn Linode Backups on for the new server.

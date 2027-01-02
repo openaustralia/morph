@@ -97,8 +97,12 @@ RSpec.describe Morph::SearchMigration::Reindexer do
       expect(described_class.parse_source_counts("")).to eq({})
     end
 
-    it "rejects anything else" do
-      expect { described_class.parse_source_counts("Scraper:10") }.to raise_error(ArgumentError)
+    it "refuses text in another form" do
+      expect { described_class.parse_source_counts("Scraper:10") }.to raise_error(ArgumentError, /Name=count/)
+    end
+
+    it "refuses a name it does not count" do
+      expect { described_class.parse_source_counts("Scrapers=10") }.to raise_error(ArgumentError, /unknown name "Scrapers"/)
     end
   end
 

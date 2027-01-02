@@ -105,12 +105,15 @@ module Morph
         counts.all? { |c| c.match? && (source_counts[c.name].nil? || source_counts[c.name] == c.index_count) }
       end
 
+      SOURCE_NAMES = T.let(%w[Scraper Owner].freeze, T::Array[String])
+
       # "Scraper=11127,Owner=5000" as typed from the old server's `_cat/count`
       sig { params(text: String).returns(T::Hash[String, Integer]) }
       def self.parse_source_counts(text)
         text.split(",").to_h do |pair|
           name, number = pair.strip.split("=", 2)
           raise ArgumentError, "expected Name=count, got #{pair.inspect}" unless name && number&.match?(/\A\d+\z/)
+          raise ArgumentError, "unknown name #{name.inspect}, expected #{SOURCE_NAMES.join(' or ')}" unless SOURCE_NAMES.include?(name)
 
           [name, number.to_i]
         end

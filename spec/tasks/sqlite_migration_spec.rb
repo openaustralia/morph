@@ -5,108 +5,144 @@ require "spec_helper"
 require "rake"
 require "tmpdir"
 
-RSpec.describe "tasks" do # rubocop:disable RSpec/DescribeClass
-  describe "sqlite_migration", type: :integration do
-    before { Rails.application.load_tasks if Rake::Task.tasks.empty? }
+RSpec.describe "app:sqlite_migration", type: :integration do # rubocop:disable RSpec/DescribeClass
+  let(:dir) { Dir.mktmpdir }
+  let(:env) { {} }
 
-    def run_task(name)
-      Rake::Task[name].reenable
-      Rake::Task[name].invoke
+  before do
+    Rails.application.load_tasks if Rake::Task.tasks.empty?
+    stub_const("ENV", ENV.to_h.merge(env))
+  end
+
+  after { FileUtils.remove_entry(dir) }
+
+  def run_task(name)
+    Rake::Task["app:sqlite_migration:#{name}"].reenable
+    Rake::Task["app:sqlite_migration:#{name}"].invoke
+  end
+
+  # Runs a task that should stop early, and returns its exit status
+  def exit_status(name)
+    run_task(name)
+  rescue SystemExit => e
+    e.status
+  end
+
+  shared_context "with rsync mocked" do
+    let(:log) { File.join(dir, "move.jsonl") }
+    let(:env) do
+      { "SQLITE_SOURCE" => "old.example.org:/x", "SQLITE_DESTINATION" => "/y", "BWLIMIT_KBPS" => "100",
+        "MAX_DELETE" => "10", "LOG_FILE" => log }
+    end
+    let(:read_only) { true }
+    let(:commands) { [] }
+
+    before do
+      SiteSetting.read_only_mode = read_only
+      allow(Socket).to receive(:gethostname).and_return("morph2026")
+      runner = lambda do |argv, on_line|
+        commands << argv
+        on_line.call("Number of files transferred: 3\n")
+        0
+      end
+      stub_const("Morph::SqliteMigration::Sync::DEFAULT_RUNNER", runner)
+    end
+  end
+
+  describe "bulk" do
+    include_context "with rsync mocked"
+
+    it "prints the result" do
+      expect { run_task("bulk") }.to output(/Files copied:\s+3/).to_stdout
     end
 
-    def with_env(vars)
-      old = vars.keys.index_with { |k| ENV.fetch(k, nil) }
-      vars.each { |k, v| ENV[k] = v }
-      yield
-    ensure
-      old.each { |k, v| ENV[k] = v }
+    it "never deletes" do
+      expect { run_task("bulk") }.to output.to_stdout
+      expect(commands.flatten).not_to include("--delete")
     end
 
-    describe "app:sqlite_migration:bulk and delta" do
-      let(:result) do
-        Morph::SqliteMigration::Sync::Result.new(
-          mode: :bulk, source: "old.example.org:/x/", destination: "/y/", exit_status: 0, elapsed_seconds: 2.0,
-          files_transferred: 3, file_bytes: 10, wire_bytes: 4_000_000, total_file_bytes: 99, warning: "careful", dry_run: false
-        )
-      end
-      let(:sync) { instance_double(Morph::SqliteMigration::Sync, command: ["rsync"], display_command: "rsync a b", run: result) }
+    it "adds a record to LOG_FILE" do
+      expect { run_task("bulk") }.to output.to_stdout
+      expect(JSON.parse(File.read(log))).to include("mode" => "bulk", "files_transferred" => 3)
+    end
 
-      before { allow(Morph::SqliteMigration::Sync).to receive(:new).and_return(sync) }
+    context "without a speed limit" do
+      let(:env) { super().merge("BWLIMIT_KBPS" => "") }
 
-      it "builds the copy from the environment and prints elapsed time and speed" do
-        with_env("SQLITE_SOURCE" => "old.example.org:/x", "SQLITE_DESTINATION" => "/y", "DRY_RUN" => "1", "BWLIMIT_KBPS" => "100") do
-          expect { run_task("app:sqlite_migration:bulk") }
-            .to output(%r{Elapsed:\s+2.0 s.*Transfer speed:\s+2.0 MB/s.*Warning:\s+careful}m).to_stdout
-        end
-
-        expect(Morph::SqliteMigration::Sync).to have_received(:new).with(
-          hash_including(source: "old.example.org:/x", destination: "/y", mode: :bulk, dry_run: true, bwlimit: 100, delete: false)
-        )
-      end
-
-      it "passes delete and its limit to the delta pass, and appends a record to LOG_FILE" do
-        Dir.mktmpdir do |dir|
-          log = File.join(dir, "move.jsonl")
-          with_env("SQLITE_SOURCE" => "/x", "SQLITE_DESTINATION" => "/y", "DELETE" => "1", "MAX_DELETE" => "10", "LOG_FILE" => log) do
-            expect { run_task("app:sqlite_migration:delta") }.to output(/Recorded in/).to_stdout
-          end
-
-          expect(JSON.parse(File.read(log))).to include("mode" => "bulk", "elapsed_seconds" => 2.0)
-        end
-
-        expect(Morph::SqliteMigration::Sync).to have_received(:new).with(
-          hash_including(mode: :delta, delete: true, max_delete: 10)
-        )
-      end
-
-      it "aborts with the reason when the copy is refused" do
-        allow(Morph::SqliteMigration::Sync).to receive(:new).and_raise(Morph::SqliteMigration::Sync::Error, "source is required")
-
-        with_env("SQLITE_SOURCE" => "", "SQLITE_DESTINATION" => "") do
-          expect { run_task("app:sqlite_migration:bulk") }
-            .to raise_error(SystemExit).and output(/bulk copy failed: source is required/).to_stderr
-        end
+      it "stops and says why" do
+        expect { exit_status("bulk") }.to output(/bulk copy failed: a speed limit is required/).to_stderr
       end
     end
 
-    describe "app:sqlite_migration:manifest and verify" do
-      it "writes a manifest, and verify matches two identical ones" do
-        Dir.mktmpdir do |dir|
-          FileUtils.mkdir_p(File.join(dir, "tree/data/jane/one"))
-          File.write(File.join(dir, "tree/data/jane/one/data.sqlite"), "abc")
-          output = File.join(dir, "manifest.tsv")
+    context "when the site is not read-only" do
+      let(:read_only) { false }
 
-          with_env("DIR" => File.join(dir, "tree"), "OUTPUT" => output) do
-            expect { run_task("app:sqlite_migration:manifest") }.to output(/Wrote 1 files/).to_stdout
-          end
-          expect(File.read(output)).to eq("data/jane/one/data.sqlite\t3\n")
-
-          with_env("SOURCE_MANIFEST" => output, "DESTINATION_MANIFEST" => output) do
-            expect { run_task("app:sqlite_migration:verify") }.to output(/RESULT: match/).to_stdout
-          end
-        end
+      it "stops and says why" do
+        expect { exit_status("bulk") }.to output(/not in read-only mode/).to_stderr
       end
 
-      it "prints the manifest to stdout when there is no OUTPUT" do
-        Dir.mktmpdir do |dir|
-          File.write(File.join(dir, "a"), "xy")
+      it "copies nothing" do
+        expect { exit_status("bulk") }.to output.to_stderr
+        expect(commands).to be_empty
+      end
+    end
+  end
 
-          with_env("DIR" => dir, "OUTPUT" => nil) do
-            expect { run_task("app:sqlite_migration:manifest") }.to output("a\t2\n").to_stdout
-          end
-        end
+  describe "delta" do
+    include_context "with rsync mocked"
+
+    it "deletes, up to MAX_DELETE" do
+      expect { run_task("delta") }.to output.to_stdout
+      expect(commands.flatten).to include("--delete", "--max-delete=10")
+    end
+  end
+
+  describe "manifest" do
+    let(:env) { { "DIR" => File.join(dir, "tree") } }
+
+    before do
+      FileUtils.mkdir_p(File.join(dir, "tree"))
+      File.write(File.join(dir, "tree/a"), "xy")
+    end
+
+    it "prints the list" do
+      expect { run_task("manifest") }.to output("a\t2\0").to_stdout
+    end
+
+    context "with OUTPUT" do
+      let(:env) { super().merge("OUTPUT" => File.join(dir, "list.tsv")) }
+
+      it "writes the list to a file" do
+        expect { run_task("manifest") }.to output(/Wrote 1 files/).to_stdout
+        expect(File.read(File.join(dir, "list.tsv"))).to eq("a\t2\0")
+      end
+    end
+  end
+
+  describe "verify" do
+    let(:env) { { "SOURCE_MANIFEST" => File.join(dir, "source.tsv"), "DESTINATION_MANIFEST" => File.join(dir, "destination.tsv") } }
+    let(:destination) { "a\t1\0" }
+
+    before do
+      File.write(File.join(dir, "source.tsv"), "a\t1\0")
+      File.write(File.join(dir, "destination.tsv"), destination)
+    end
+
+    it "passes when the lists match" do
+      expect { run_task("verify") }.to output(/RESULT: match/).to_stdout
+    end
+
+    context "when the lists differ" do
+      let(:destination) { "a\t2\0" }
+
+      it "says so" do
+        expect { exit_status("verify") }.to output(/RESULT: MISMATCH/).to_stdout
       end
 
-      it "exits 1 when the manifests differ" do
-        Dir.mktmpdir do |dir|
-          File.write(File.join(dir, "source.tsv"), "a\t1\n")
-          File.write(File.join(dir, "destination.tsv"), "a\t2\n")
-
-          with_env("SOURCE_MANIFEST" => File.join(dir, "source.tsv"), "DESTINATION_MANIFEST" => File.join(dir, "destination.tsv")) do
-            expect { run_task("app:sqlite_migration:verify") }
-              .to raise_error(SystemExit) { |e| expect(e.status).to eq(1) }.and output(/RESULT: MISMATCH/).to_stdout
-          end
-        end
+      it "exits 1" do
+        status = nil
+        expect { status = exit_status("verify") }.to output.to_stdout
+        expect(status).to eq(1)
       end
     end
   end

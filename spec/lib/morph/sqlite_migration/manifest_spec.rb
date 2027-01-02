@@ -12,7 +12,7 @@ RSpec.describe Morph::SqliteMigration::Manifest do
   end
 
   describe ".scan" do
-    it "lists regular files with sizes and skips symlinks" do
+    it "lists files but not symlinks" do
       Dir.mktmpdir do |root|
         write(root, "data/jane/scraper-one/data.sqlite", "12345")
         write(root, "repos/jane/scraper-one/scraper.rb", "abc")
@@ -27,7 +27,8 @@ RSpec.describe Morph::SqliteMigration::Manifest do
       end
     end
 
-    it "follows a root that is itself a symlink, as db/scrapers is on a deployed server" do
+    # db/scrapers is a symlink on a deployed server
+    it "follows a root that is a symlink" do
       Dir.mktmpdir do |dir|
         write(dir, "shared/data/jane/one/data.sqlite", "12345")
         File.symlink(File.join(dir, "shared"), File.join(dir, "scrapers"))
@@ -36,7 +37,7 @@ RSpec.describe Morph::SqliteMigration::Manifest do
       end
     end
 
-    it "skips a file that vanishes between listing and reading it" do
+    it "skips a file that vanishes" do
       Dir.mktmpdir do |root|
         write(root, "a", "1")
         write(root, "b", "22")
@@ -63,31 +64,41 @@ RSpec.describe Morph::SqliteMigration::Manifest do
     end
   end
 
-  describe "text form" do
-    it "round trips through parse and to_s, sorted" do
-      text = "b/file\t2\na/file\t1\n"
-
-      expect(described_class.parse(text).to_s).to eq("a/file\t1\nb/file\t2\n")
+  describe ".parse" do
+    # What the shell command in the docs prints on the old server
+    it "reads each path and size" do
+      expect(described_class.parse("data/jane/x/data.sqlite\t10\0").sizes).to eq("data/jane/x/data.sqlite" => 10)
     end
 
-    it "reads the output of the shell one-liner used on the old server" do
-      manifest = described_class.parse("data/jane/x/data.sqlite\t10\n\n")
-
-      expect(manifest.sizes).to eq("data/jane/x/data.sqlite" => 10)
+    it "keeps a tab in a file name" do
+      expect(described_class.parse("odd\tname.rb\t7\0").sizes).to eq("odd\tname.rb" => 7)
     end
 
-    it "keeps tabs that are part of a file name" do
-      expect(described_class.parse("odd\tname.rb\t7\n").sizes).to eq("odd\tname.rb" => 7)
+    ["just a path\0", "path\tlots\0"].each do |text|
+      it "refuses #{text.inspect}" do
+        expect { described_class.parse(text) }.to raise_error(ArgumentError, /record 1/)
+      end
+    end
+  end
+
+  describe "#to_s" do
+    it "sorts by path" do
+      expect(described_class.new("b" => 2, "a" => 1).to_s).to eq("a\t1\0b\t2\0")
     end
 
-    it "rejects a line that is not path and size" do
-      expect { described_class.parse("just a path\n") }.to raise_error(ArgumentError, /line 1/)
-      expect { described_class.parse("path\tlots\n") }.to raise_error(ArgumentError, /line 1/)
+    ["new\nline.rb", "odd\tname.rb", "caf\u00e9.rb", "caf\xE9.rb"].each do |name|
+      it "can be read back with #{name.inspect}" do
+        Dir.mktmpdir do |root|
+          write(root, name, "abc")
+          manifest = described_class.scan(root)
+          expect(described_class.parse(manifest.to_s).sizes).to eq(name.b => 3)
+        end
+      end
     end
   end
 
   describe "#summary" do
-    it "totals files and bytes overall, for sqlite files and by top level directory" do
+    it "adds up files and bytes by type" do
       manifest = described_class.new(
         "data/a/x/data.sqlite" => 100, "data/b/y/data.sqlite" => 50, "repos/a/x/scraper.rb" => 5, "stray" => 1
       )
@@ -106,15 +117,24 @@ RSpec.describe Morph::SqliteMigration::Manifest do
       expect(described_class.compare(source, described_class.new(source.sizes.dup))).to be_match
     end
 
-    it "reports missing, extra and differently sized files" do
-      destination = described_class.new("a" => 1, "b" => 9, "d" => 4)
+    context "when they differ" do
+      subject(:comparison) { described_class.compare(source, described_class.new("a" => 1, "b" => 9, "d" => 4)) }
 
-      comparison = described_class.compare(source, destination)
+      it "does not match" do
+        expect(comparison).not_to be_match
+      end
 
-      expect(comparison).not_to be_match
-      expect(comparison.missing_from_destination).to eq(["c"])
-      expect(comparison.extra_in_destination).to eq(["d"])
-      expect(comparison.size_mismatches).to eq([["b", 2, 9]])
+      it "lists missing files" do
+        expect(comparison.missing_from_destination).to eq(["c"])
+      end
+
+      it "lists extra files" do
+        expect(comparison.extra_in_destination).to eq(["d"])
+      end
+
+      it "lists files of a different size" do
+        expect(comparison.size_mismatches).to eq([["b", 2, 9]])
+      end
     end
   end
 end
