@@ -176,6 +176,46 @@ RSpec.describe Users::OmniauthCallbacksController, type: :controller do
       end
     end
 
+    context "when a new person signs in while read-only" do
+      before { SiteSetting.read_only_mode = true }
+
+      it "does not create an account" do
+        expect { get :github }.not_to change(User, :count)
+      end
+
+      it "does not sign them in" do
+        get :github
+        expect(controller.current_user).to be_nil
+      end
+
+      it "goes to the home page" do
+        get :github
+        expect(response).to redirect_to(root_path)
+      end
+
+      it "explains why" do
+        get :github
+        expect(flash[:alert]).to include("you can't create an account right now")
+      end
+
+      # Repository contributors are saved by nickname only, without a GitHub id
+      it "refuses a contributor with no account" do
+        create(:user, nickname: nickname, uid: nil, provider: nil)
+        expect { get :github }.not_to change(User, :count)
+      end
+    end
+
+    context "when someone signs in while read-only" do
+      let!(:existing_user) { create(:user, nickname: nickname, uid: uid, provider: "github") }
+
+      before { SiteSetting.read_only_mode = true }
+
+      it "signs them in" do
+        get :github
+        expect(controller.current_user).to eq(existing_user)
+      end
+    end
+
     context "when user with maximal attributes signs in" do
       let!(:maximal_user) { create(:user, :maximal, nickname: nickname, uid: uid, provider: "github") }
 

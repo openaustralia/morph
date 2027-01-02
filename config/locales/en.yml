@@ -33,6 +33,8 @@ en:
   scrapers:
     update:
       success: "Scraper settings successfully updated"
+  users:
+    sign_up_refused: "Sorry, you can't create an account right now because we're doing some essential maintenance. Please try again later."
 
   activerecord:
     errors:
